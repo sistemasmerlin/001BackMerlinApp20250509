@@ -5,36 +5,45 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\MotivosVisita;
 use App\Models\ReporteVisita;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
-use Laravel\Sanctum\NewAccessToken;
-use Illuminate\Support\Carbon;
-use App\Models\User;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Carbon;
 
 class AuthController extends Controller
 {
-
     public function login(Request $request)
     {
-        $latitud = $request->ubicacion['lat'];
-        $longitud = $request->ubicacion['lng'];
-
         $request->validate([
             'email' => 'required|email',
             'password' => 'required',
+            'ubicacion.lat' => 'required|numeric|between:-90,90',
+            'ubicacion.lng' => 'required|numeric|between:-180,180',
         ]);
+
+        $latitud = $request->input('ubicacion.lat');
+        $longitud = $request->input('ubicacion.lng');
+
+        /*
+        |--------------------------------------------------------------------------
+        | Validar credenciales
+        |--------------------------------------------------------------------------
+        */
 
         $user = User::where('email', $request->email)->first();
 
-        if (! $user || ! Hash::check($request->password, $user->password)) {
-            return response()->json(['message' => 'Credenciales inválidas'], 401);
+        if (!$user || !Hash::check($request->password, $user->password)) {
+            return response()->json([
+                'message' => 'Credenciales inválidas',
+            ], 401);
         }
 
-        if (! $user->hasRole(['Asesor', 'Televentas', 'Coordinador Comercial', 'Comercial','Integrador'])) {
-            return response()->json(['message' => 'Acceso no autorizado. Solo asesores pueden iniciar sesión.'], 403);
-        }    
-
+        /*
+        |--------------------------------------------------------------------------
+        | Validar estado del usuario
+        |--------------------------------------------------------------------------
+        */
 
         if (!$user->activo) {
             return response()->json([
@@ -43,45 +52,107 @@ class AuthController extends Controller
             ], 403);
         }
 
-        $expiration = Carbon::tomorrow()->setHour(5)->setMinute(0)->setSecond(0);
+        /*
+        |--------------------------------------------------------------------------
+        | Validar roles autorizados
+        |--------------------------------------------------------------------------
+        */
 
+        if (!$user->hasRole([
+            'Asesor',
+            'Televentas',
+            'Coordinador Comercial',
+            'Comercial',
+            'Integrador',
+        ])) {
+            return response()->json([
+                'message' => 'Acceso no autorizado. Solo asesores pueden iniciar sesión.',
+            ], 403);
+        }
 
-        // Crear el token
+        /*
+        |--------------------------------------------------------------------------
+        | Generar token de acceso
+        |--------------------------------------------------------------------------
+        */
+
+        $expiration = Carbon::tomorrow()
+            ->setHour(5)
+            ->setMinute(0)
+            ->setSecond(0);
+
         $tokenResult = $user->createToken('api-token', ['*']);
 
-        // Actualizar manualmente la fecha de expiración en la tabla
         $tokenResult->accessToken->expires_at = $expiration;
         $tokenResult->accessToken->save();
 
+        /*
+        |--------------------------------------------------------------------------
+        | Registrar ubicación de inicio de sesión
+        |--------------------------------------------------------------------------
+        */
 
-
-        $ciudad = $this->obtenerCiudadGoogle($latitud, $longitud);
+        $ciudad = $this->obtenerCiudadGoogle(
+            $latitud,
+            $longitud
+        );
 
         $reporte = ReporteVisita::create([
             'nit' => $user->codigo_asesor,
             'razon_social' => $user->name,
             'sucursal' => '000',
             'vendedor' => $user->codigo_asesor,
-            'latitud' =>  $latitud,
+            'latitud' => $latitud,
             'longitud' => $longitud,
             'ciudad' => $ciudad,
             'notas' => 'Inicio de sesión',
         ]);
 
-        $motivoVentaId = MotivosVisita::where('motivo', 'Inicio sesion')->value('id');
+        $motivoVentaId = MotivosVisita::where(
+            'motivo',
+            'Inicio sesion'
+        )->value('id');
 
-        $reporte->motivos()->attach([$motivoVentaId]);
+        if ($motivoVentaId) {
+            $reporte->motivos()->attach([$motivoVentaId]);
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | Consultar asesores relacionados activos
+        |--------------------------------------------------------------------------
+        */
 
         $relacionados = [];
 
-        if ($user->hasRole(['Televentas', 'Coordinador Comercial'])) {
+        if ($user->hasRole([
+            'Televentas',
+            'Coordinador Comercial',
+        ])) {
+
             $relacionados = $user->relacionados()
-                ->select('users.id', 'users.name', 'users.email', 'users.codigo_asesor', 'users.cedula', 'users.categoria_asesor','users.nombre_asesor')
+                ->where('users.activo', true)
+                ->select(
+                    'users.id',
+                    'users.name',
+                    'users.email',
+                    'users.codigo_asesor',
+                    'users.cedula',
+                    'users.categoria_asesor',
+                    'users.nombre_asesor'
+                )
                 ->get();
         }
 
+        /*
+        |--------------------------------------------------------------------------
+        | Respuesta de autenticación
+        |--------------------------------------------------------------------------
+        */
+
         return response()->json([
             'token' => $tokenResult->plainTextToken,
+
             'user' => [
                 'id' => $user->id,
                 'name' => $user->name,
@@ -94,23 +165,47 @@ class AuthController extends Controller
                 'categoria_asesor' => $user->categoria_asesor,
                 'relacionados' => $relacionados,
             ],
+
             'expires_at' => $expiration->toDateTimeString(),
         ]);
     }
 
+    /*
+    |--------------------------------------------------------------------------
+    | Obtener ciudad mediante Google Maps
+    |--------------------------------------------------------------------------
+    */
+
     public function obtenerCiudadGoogle($latitud, $longitud)
     {
-        $apiKey = config('services.google_maps.key'); // o colócala directamente
-        $url = "https://maps.googleapis.com/maps/api/geocode/json?latlng={$latitud},{$longitud}&key={$apiKey}";
+        $apiKey = config('services.google_maps.key');
 
-        $response = Http::get($url);
+        if (empty($apiKey)) {
+            return 'Desconocida';
+        }
 
-        if ($response->successful()) {
-            $data = $response->json();
+        try {
 
-            if (isset($data['results'][0])) {
-                return $data['results'][0]['formatted_address'];
+            $response = Http::timeout(5)
+                ->get(
+                    'https://maps.googleapis.com/maps/api/geocode/json',
+                    [
+                        'latlng' => "{$latitud},{$longitud}",
+                        'key' => $apiKey,
+                    ]
+                );
+
+            if ($response->successful()) {
+
+                $data = $response->json();
+
+                return $data['results'][0]['formatted_address']
+                    ?? 'Desconocida';
             }
+
+        } catch (\Exception $e) {
+
+            report($e);
         }
 
         return 'Desconocida';
