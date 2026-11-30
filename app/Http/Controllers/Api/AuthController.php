@@ -35,7 +35,16 @@ class AuthController extends Controller
             return response()->json(['message' => 'Acceso no autorizado. Solo asesores pueden iniciar sesión.'], 403);
         }    
 
+
+        if (!$user->activo) {
+            return response()->json([
+                'message' => 'Su usuario se encuentra inactivo. Comuníquese con el administrador.',
+                'codigo' => 'USUARIO_INACTIVO',
+            ], 403);
+        }
+
         $expiration = Carbon::tomorrow()->setHour(5)->setMinute(0)->setSecond(0);
+
 
         // Crear el token
         $tokenResult = $user->createToken('api-token', ['*']);
