@@ -1,7 +1,6 @@
 <div class="space-y-6">
 
     {{-- Header --}}
-{{-- Header --}}
 <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
     <div>
         <h1 class="text-xl font-semibold text-zinc-900 dark:text-white">
@@ -83,6 +82,51 @@
         </div>
     @endif
 
+
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
+
+    <div class="rounded-xl border p-4 dark:border-zinc-700">
+        <p class="text-sm text-zinc-500">Total usuarios</p>
+        <p class="text-2xl font-bold">
+            {{ $totalUsuarios }}
+        </p>
+    </div>
+
+    <div class="rounded-xl border p-4 dark:border-zinc-700">
+        <p class="text-sm text-zinc-500">Usuarios activos</p>
+        <p class="text-2xl font-bold text-green-600">
+            {{ $totalActivos }}
+        </p>
+    </div>
+
+    <div class="rounded-xl border p-4 dark:border-zinc-700">
+        <p class="text-sm text-zinc-500">Usuarios inactivos</p>
+        <p class="text-2xl font-bold text-red-600">
+            {{ $totalInactivos }}
+        </p>
+    </div>
+
+</div>
+
+<div wire:ignore class="flex items-center gap-3">
+
+    <label for="filtroEstadoUsuarios" class="text-sm font-medium">Estado:</label>
+
+    <select
+        id="filtroEstadoUsuarios"
+        onchange="filtrarEstadoUsuarios(this.value)"
+        class="rounded-lg border border-zinc-300
+               px-3 py-2 dark:bg-zinc-800
+               dark:border-zinc-700">
+
+        <option value="todos">Todos los usuarios</option>
+        <option value="activos">Usuarios activos</option>
+        <option value="inactivos">Usuarios inactivos</option>
+
+    </select>
+
+</div>
+
     {{-- Table --}}
     <div
         class="overflow-hidden rounded-xl border border-zinc-200 bg-white shadow-sm dark:border-zinc-800 dark:bg-zinc-950">
@@ -100,13 +144,14 @@
                             <th class="px-4 py-3">Email</th>
                             <th class="px-4 py-3">Rol</th>
                             <th class="px-4 py-3">Categoría</th>
+                            <th class="px-4 py-3">Estado</th>
                             <th class="px-4 py-3 text-right">Acciones</th>
                         </tr>
                     </thead>
 
                     <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
-                        @forelse ($usuarios as $usuario)
-                            <tr class="hover:bg-zinc-50 dark:hover:bg-zinc-900/30">
+                        @foreach ($usuarios as $usuario)
+                            <tr wire:key="usuario-{{ $usuario->id }}" class="hover:bg-zinc-50 dark:hover:bg-zinc-900/30">
                                 <td class="px-4 py-3">{{ $usuario->codigo_asesor }}</td>
                                 <td class="px-4 py-3">{{ $usuario->nombre_asesor ?: '—' }}</td>
                                 <td class="px-4 py-3">{{ $usuario->codigo_recibos }}</td>
@@ -154,32 +199,76 @@
                                     @endif
                                 </td>
 
+                                {{-- Estado del usuario --}}
+                                <td class="px-4 py-3" data-search="{{ $usuario->activo ? 'Activo' : 'Inactivo' }}">
+                                    @if ($usuario->activo)
+                                        <span class="inline-flex items-center gap-1.5 rounded-full
+                                                     bg-emerald-50 px-2.5 py-1 text-xs font-medium
+                                                     text-emerald-700 dark:bg-emerald-900/20
+                                                     dark:text-emerald-300">
+
+                                            <span class="h-2 w-2 rounded-full bg-emerald-500"></span>
+
+                                            Activo
+                                        </span>
+                                    @else
+                                        <span class="inline-flex items-center gap-1.5 rounded-full
+                                                     bg-rose-50 px-2.5 py-1 text-xs font-medium
+                                                     text-rose-700 dark:bg-rose-900/20
+                                                     dark:text-rose-300">
+
+                                            <span class="h-2 w-2 rounded-full bg-rose-500"></span>
+
+                                            Inactivo
+                                        </span>
+                                    @endif
+                                </td>
+
+                                {{-- Acciones --}}
                                 <td class="px-4 py-3 text-right">
                                     <div class="inline-flex items-center gap-2">
-                                        <button type="button" wire:click="editarUsuario({{ $usuario->id }})"
-                                            class="rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50
-                                                   dark:border-zinc-700 dark:text-zinc-200 dark:hover:bg-zinc-900">
+
+                                        {{-- Editar --}}
+                                        <button
+                                            type="button"
+                                            wire:click="editarUsuario({{ $usuario->id }})"
+                                            class="rounded-lg border border-zinc-200 px-3 py-1.5
+                                                   text-xs font-medium text-zinc-700
+                                                   hover:bg-zinc-50 dark:border-zinc-700
+                                                   dark:text-zinc-200 dark:hover:bg-zinc-900">
+
                                             Editar
+
                                         </button>
 
-                                        <button type="button"
-                                            onclick="return confirm('¿Estás seguro de eliminar este usuario?')"
-                                            wire:click="eliminarUsuario({{ $usuario->id }})"
-                                            class="rounded-lg border border-rose-200 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50
-                                                   dark:border-rose-900/40 dark:text-rose-200 dark:hover:bg-rose-900/20">
-                                            Eliminar
-                                        </button>
+                                        @can('Administrar usuarios')
+                                            @if ((int) auth()->id() !== (int) $usuario->id)
+
+                                                {{-- Activar / Inactivar --}}
+                                                <button
+                                                    type="button"
+                                                    wire:click="cambiarEstadoUsuario({{ $usuario->id }})"
+                                                    wire:confirm="¿Está seguro de {{ $usuario->activo ? 'inactivar' : 'activar' }} este usuario?"
+                                                    wire:loading.attr="disabled"
+                                                    class="whitespace-nowrap rounded-lg border
+                                                           px-3 py-1.5 text-xs font-medium
+                                                           disabled:opacity-50
+                                                           {{ $usuario->activo
+                                                               ? 'border-rose-200 text-rose-700 hover:bg-rose-50 dark:border-rose-900/40 dark:text-rose-300 dark:hover:bg-rose-900/20'
+                                                               : 'border-emerald-200 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-900/40 dark:text-emerald-300 dark:hover:bg-emerald-900/20' }}">
+
+                                                    {{ $usuario->activo ? 'Inactivar' : 'Activar' }}
+
+                                                </button>
+
+                                            @endif
+                                        @endcan
+
                                     </div>
                                 </td>
+
                             </tr>
-                        @empty
-                            <tr>
-                                <td colspan="8"
-                                    class="px-6 py-10 text-center text-sm text-zinc-500 dark:text-zinc-400">
-                                    No hay usuarios registrados.
-                                </td>
-                            </tr>
-                        @endforelse
+                        @endforeach
                     </tbody>
 
                 </table>
@@ -530,43 +619,104 @@
 
 
     {{-- DataTable --}}
-    @push('scripts')
-        <script>
-            function iniciarDataTable() {
-                if ($.fn.DataTable.isDataTable('#tabla')) {
-                    $('#tabla').DataTable().destroy();
-                }
+@push('scripts')
+    <script>
+        function iniciarDataTable() {
 
-                $('#tabla').DataTable({
-                    responsive: false,
-                    fixedHeader: true,
-                    scrollX: true,
-                    lengthMenu: [10, 50, 100],
-                    language: {
-                        lengthMenu: "Ver _MENU_",
-                        zeroRecords: "Sin datos",
-                        info: "Página _PAGE_ de _PAGES_",
-                        infoEmpty: "No hay datos disponibles",
-                        infoFiltered: "(Filtrado de _MAX_ registros totales)",
-                        search: "Buscar:",
-                        paginate: {
-                            next: "Siguiente",
-                            previous: "Anterior"
-                        }
-                    }
-                });
+            if (!document.getElementById('tabla') || !window.jQuery || !$.fn.DataTable) {
+                return;
             }
 
-            document.addEventListener("livewire:load", () => {
-                iniciarDataTable();
+            if ($.fn.DataTable.isDataTable('#tabla')) {
+                return;
+            }
+
+            $('#tabla').DataTable({
+                responsive: false,
+                fixedHeader: true,
+                scrollX: true,
+                lengthMenu: [10, 50, 100],
+                pageLength: 10,
+                stateSave: true,
+
+                columnDefs: [
+                    {
+                        targets: -1,
+                        orderable: false,
+                        searchable: false
+                    }
+                ],
+
+                language: {
+                    lengthMenu: "Ver _MENU_",
+                    zeroRecords: "Sin datos",
+                    emptyTable: "No hay usuarios registrados",
+                    info: "Página _PAGE_ de _PAGES_",
+                    infoEmpty: "No hay datos disponibles",
+                    infoFiltered: "(Filtrado de _MAX_ registros totales)",
+                    search: "Buscar:",
+                    paginate: {
+                        next: "Siguiente",
+                        previous: "Anterior"
+                    }
+                }
             });
 
-            document.addEventListener("livewire:navigated", () => {
-                setTimeout(() => iniciarDataTable(), 50);
-            });
+            const filtro = document.getElementById(
+                'filtroEstadoUsuarios'
+            );
 
-            // Si creas/editar y quieres reinit sin recargar, luego lo conectamos con events.
-        </script>
-    @endpush
+            if (filtro) {
+                const busqueda = $('#tabla')
+                    .DataTable()
+                    .column(9)
+                    .search();
+
+                filtro.value = busqueda === '^Activo$'
+                    ? 'activos'
+                    : busqueda === '^Inactivo$'
+                        ? 'inactivos'
+                        : 'todos';
+            }
+        }
+
+        function filtrarEstadoUsuarios(estado) {
+
+            if (!window.jQuery || !$.fn.DataTable || !$.fn.DataTable.isDataTable('#tabla')) {
+                return;
+            }
+
+            const tabla = $('#tabla').DataTable();
+
+            let filtro = '';
+
+            if (estado === 'activos') {
+                filtro = '^Activo$';
+            }
+
+            if (estado === 'inactivos') {
+                filtro = '^Inactivo$';
+            }
+
+            tabla.column(9)
+                .search(filtro, true, false)
+                .draw();
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', iniciarDataTable, { once: true });
+        } else {
+            iniciarDataTable();
+        }
+
+        document.removeEventListener('livewire:navigated', iniciarDataTable);
+        document.addEventListener('livewire:navigated', iniciarDataTable);
+        document.addEventListener('livewire:navigating', function limpiarTablaUsuarios() {
+            if (window.jQuery && $.fn.DataTable && $.fn.DataTable.isDataTable('#tabla')) {
+                $('#tabla').DataTable().destroy();
+            }
+        }, { once: true });
+    </script>
+@endpush
 
 </div>

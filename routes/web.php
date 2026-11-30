@@ -49,9 +49,16 @@ use App\Http\Controllers\Admin\MeliEventoController;
 use App\Livewire\Admin\Meli\EventosIndex;
 use App\Livewire\Admin\ImagenesProductos\Index as ImagenesProductosIndex;
 use App\Http\Controllers\Admin\ProductosController;
+use App\Http\Controllers\Mercadolibre\CuentaController;
+use App\Http\Controllers\Mercadolibre\InventarioController;
+use App\Http\Controllers\Mercadolibre\OAuthController;
+use App\Http\Controllers\Mercadolibre\SincronizacionController;
 use App\Livewire\Admin\ProductosEmpaques\Index as ProductosEmpaquesIndex;
 use App\Livewire\Admin\Rutero\Asignaciones as RuteroAsignaciones;
 use App\Livewire\Admin\Rutero\Planes as RuteroPlanes;
+use App\Livewire\Admin\Meli\ConexionIndex;
+use App\Livewire\Admin\Meli\InventarioIndex;
+use App\Livewire\Admin\Meli\SincronizacionIndex;
 
 Route::get('/', function () {
     return redirect()->route('login');
@@ -243,5 +250,97 @@ Route::get('/fletes/unidades-por-empaque', ProductosEmpaquesIndex::class)
     Route::get('/admin/rutero/planes', RuteroPlanes::class)
     ->middleware('auth')
     ->name('rutero.planes');
+
+/*
+    |--------------------------------------------------------------------------
+| Mercado Libre
+|--------------------------------------------------------------------------
+| Autorización OAuth de la cuenta de Mercado Libre.
+|
+| 'callback' queda detrás de 'auth' a propósito. MELI solo devuelve el navegador
+| del operador —que ya venía logueado en Merlin—, así que la sesión sigue viva y
+| exigirla evita que un tercero canjee un code contra nuestra instalación.
+|
+| La ruta debe quedar en /meli/callback exactamente: es lo registrado en el
+| DevCenter y MELI compara carácter por carácter.
+|
+| 'callback' tampoco lleva 'can': lo invoca el redirect de MELI, y exigir un
+| permiso ahí rompería el canje del code a mitad del flujo.
+*/
+Route::middleware('auth')->prefix('meli')->name('meli.')->group(function () {
+  
+Route::get('/', ConexionIndex::class)
+    ->middleware('can:meli.ver')
+    ->name('index');
+
+    Route::get('conectar', [OAuthController::class, 'conectar'])
+        ->middleware('can:meli.conectar')
+        ->name('conectar');
+
+    Route::get('callback', [OAuthController::class, 'callback'])->name('callback');
+
+    // cambio --- 14/10/2026: pantalla operativa de la sincronización: estado, próxima corrida,
+    // qué escribe hoy y la lista de corridas con su detalle. Se ve con el mismo permiso que
+    // el inventario: quien consulta el inventario necesita saber si la sincronización corre.
+Route::get('sincronizacion', SincronizacionIndex::class)
+    ->middleware('can:inventario.ver')
+    ->name('sincronizacion.index');
+
+    // Corrida manual desde el panel, para cuando no se puede esperar a la programada.
+    // Es la misma corrida; el permiso va aparte de inventario.ver porque dispara unas
+    // 50 llamadas a MELI.
+    // cambio --- 14/10/2026: antes POST inventario/sincronizar; el botón pasó de Inventario a
+    // Sincronización. Mismo permiso.
+    Route::post('sincronizacion', [SincronizacionController::class, 'ejecutar'])
+        ->middleware('can:inventario.sincronizar')
+        ->name('sincronizacion.ejecutar');
+
+    // cambio --- 14/10/2026: detalle de una corrida, la foto completa de lo que comparó.
+    Route::get('sincronizacion/{corrida}', [SincronizacionController::class, 'show'])
+        ->whereNumber('corrida')
+        ->middleware('can:inventario.ver')
+        ->name('sincronizacion.show');
+
+    // El inventario es solo de consulta: los datos llegan del API del ERP y la corrida
+    // programada (8 am; cambio --- 01/10/2026, antes 6 am) los impone en Mercado Libre. Editarlos aquí solo crearía conflictos.
+Route::get('inventario', InventarioIndex::class)
+    ->middleware('can:inventario.ver')
+    ->name('inventario.index');
+
+    // cambio --- 14/10/2026: Pendientes reemplaza a Diferencias y a Sin emparejar: lo que
+    // sigue sin cuadrar y por qué. Las dos rutas viejas redirigen para no romper enlaces.
+    Route::get('inventario/pendientes', [InventarioController::class, 'pendientes'])
+        ->middleware('can:inventario.ver')
+        ->name('inventario.pendientes');
+
+    Route::get('inventario/diferencias', fn (Request $request) => redirect()->route('meli.inventario.pendientes', $request->query()))
+        ->middleware('can:inventario.ver')
+        ->name('inventario.diferencias');
+
+    Route::get('inventario/sin-emparejar', fn () => redirect()->route('meli.inventario.pendientes', ['motivo' => 'sin_publicacion']))
+        ->middleware('can:inventario.ver')
+        ->name('inventario.sin-emparejar');
+
+    // cambio --- 14/10/2026: ficha de una referencia, todo de ella en un solo lugar.
+    Route::get('inventario/referencia/{referencia}', [InventarioController::class, 'ficha'])
+        ->middleware('can:inventario.ver')
+        ->name('inventario.ficha');
+
+    // Historial de lo que se escribió en Mercado Libre (qué había
+    // y qué quedó). También cuelga de "Reportes" en el menú.
+    // cambio --- 14/10/2026: ahora con filtro de fechas; absorbió "Sincronizaciones por fecha".
+    Route::get('inventario/historial', [InventarioController::class, 'historial'])
+        ->middleware('can:inventario.ver')
+        ->name('inventario.historial');
+
+    // cambio --- 14/10/2026: "Sincronizaciones por fecha" se unió al historial el mismo día
+    // en que se creó. La ruta queda como redirección, con el filtro de fechas, para no
+    // romper un enlace guardado.
+    Route::get('inventario/sincronizadas', fn (Request $request) => redirect()->route('meli.inventario.historial', $request->query()))
+        ->middleware('can:inventario.ver')
+        ->name('inventario.sincronizadas');
+});
+
+
 
 require __DIR__ . '/auth.php';

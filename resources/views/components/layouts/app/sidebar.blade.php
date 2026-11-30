@@ -375,7 +375,7 @@
                 </a>
             </div>
         @endcan
-        @can('Tecnologia')
+        {{-- @can('Tecnologia')
             <div x-data="{
                 open: @js(request()->routeIs('integradores.*') || request()->routeIs('admin.meli.*'))
             }" class="px-4">
@@ -402,7 +402,195 @@
                     </flux:navlist.item>
                 </div>
             </div>
-        @endcan
+        @endcan --}}
+
+
+        @can('Tecnologia')
+    <div x-data="{
+        open: @js(
+            request()->routeIs('integradores.*') ||
+            request()->routeIs('admin.meli.*') ||
+            request()->routeIs('meli.*')
+        )
+    }" class="px-4">
+
+        {{-- MENÚ TECNOLOGÍA --}}
+        <button type="button"
+            @click="open = !open"
+            class="flex w-full items-center gap-2 rounded-lg px-1 py-1
+                   text-base font-medium text-zinc-200 transition-colors
+                   hover:bg-white hover:text-blue-500
+                   dark:text-zinc-200 dark:hover:text-blue-500">
+
+            <flux:icon name="computer-desktop" class="h-5 w-5" />
+
+            <span>{{ __('Tecnología') }}</span>
+
+            <flux:icon x-show="!open"
+                name="chevron-down" class="ms-auto h-5 w-5" />
+
+            <flux:icon x-show="open"
+                name="chevron-up" class="ms-auto h-5 w-5" />
+        </button>
+
+        <div x-show="open" x-collapse class="ms-6 mt-1 space-y-1">
+
+            {{-- INTEGRADORES --}}
+            <flux:navlist.item
+                :href="route('integradores.index')"
+                :current="request()->routeIs('integradores.*')"
+                wire:navigate>
+
+                {{ __('Integradores') }}
+
+            </flux:navlist.item>
+
+
+            {{-- SUBMENÚ MERCADO LIBRE --}}
+            <div x-data="{
+                openMeli: @js(
+                    request()->routeIs('admin.meli.*') ||
+                    request()->routeIs('meli.*')
+                )
+            }">
+
+                <button type="button"
+                    @click="openMeli = !openMeli"
+                    class="flex w-full items-center gap-2 rounded-lg
+                           px-2 py-2 text-sm font-medium text-zinc-200
+                           transition-colors hover:bg-white
+                           hover:text-blue-500">
+
+                    <flux:icon name="building-storefront"
+                        class="h-4 w-4" />
+
+                    <span>{{ __('Mercado Libre') }}</span>
+
+                    <flux:icon x-show="!openMeli"
+                        name="chevron-down"
+                        class="ms-auto h-4 w-4" />
+
+                    <flux:icon x-show="openMeli"
+                        name="chevron-up"
+                        class="ms-auto h-4 w-4" />
+
+                </button>
+
+                <div x-show="openMeli"
+                    x-collapse
+                    class="ms-3 mt-1 space-y-1 border-s
+                           border-zinc-600 ps-2">
+
+                    {{-- GRUPO OPERACIONES --}}
+                    <div class="px-2 pb-1 pt-2 text-[10px]
+                                font-semibold uppercase tracking-wider
+                                text-zinc-400">
+
+                        Operaciones
+
+                    </div>
+
+                    {{-- EVENTOS --}}
+                    <flux:navlist.item
+                        :href="route('admin.meli.eventos')"
+                        :current="request()->routeIs('admin.meli.*')"
+                        icon="bell"
+                        wire:navigate>
+
+                        {{ __('Eventos') }}
+
+                    </flux:navlist.item>
+
+
+                    {{-- SINCRONIZACIÓN --}}
+                    @can('inventario.ver')
+                        <flux:navlist.item
+                            :href="route('meli.sincronizacion.index')"
+                            :current="request()->routeIs('meli.sincronizacion.*')"
+                            icon="arrow-path"
+                            wire:navigate>
+
+                            {{ __('Sincronización') }}
+
+                        </flux:navlist.item>
+                    @endcan
+
+
+                    {{-- CONEXIÓN --}}
+                    @can('meli.ver')
+                        <flux:navlist.item
+                            :href="route('meli.index')"
+                            :current="request()->routeIs('meli.index')"
+                            icon="link"
+                            wire:navigate>
+
+                            {{ __('Conexión') }}
+
+                        </flux:navlist.item>
+                    @endcan
+
+
+                    {{-- GRUPO REPORTES --}}
+                    @can('inventario.ver')
+
+                        <div class="mx-2 my-2 border-t
+                                    border-zinc-600"></div>
+
+                        <div class="px-2 pb-1 pt-1 text-[10px]
+                                    font-semibold uppercase tracking-wider
+                                    text-zinc-400">
+
+                            Reportes
+
+                        </div>
+
+
+                        {{-- INVENTARIO --}}
+                        <flux:navlist.item
+                            :href="route('meli.inventario.index')"
+                            :current="
+                                request()->routeIs('meli.inventario.index') ||
+                                request()->is('meli/inventario/referencia/*')
+                            "
+                            icon="cube"
+                            wire:navigate>
+
+                            {{ __('Inventario') }}
+
+                        </flux:navlist.item>
+
+
+                        {{-- PENDIENTES --}}
+                        <flux:navlist.item
+                            :href="route('meli.inventario.pendientes')"
+                            :current="request()->routeIs('meli.inventario.pendientes')"
+                            icon="exclamation-triangle"
+                            wire:navigate>
+
+                            {{ __('Pendientes') }}
+
+                        </flux:navlist.item>
+
+
+                        {{-- HISTORIAL --}}
+                        <flux:navlist.item
+                            :href="route('meli.inventario.historial')"
+                            :current="request()->routeIs('meli.inventario.historial')"
+                            icon="clock"
+                            wire:navigate>
+
+                            {{ __('Historial de actualizaciones') }}
+
+                        </flux:navlist.item>
+
+                    @endcan
+
+                </div>
+            </div>
+
+        </div>
+    </div>
+@endcan
 
         <flux:spacer />
 

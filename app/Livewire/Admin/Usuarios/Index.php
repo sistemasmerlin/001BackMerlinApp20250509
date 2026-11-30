@@ -11,6 +11,9 @@ use App\Exports\UsuariosExport;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
+use Illuminate\Support\Facades\DB;
+use Livewire\Attributes\Locked;
+
 class Index extends Component
 {
     public $usuarios,
@@ -24,6 +27,8 @@ class Index extends Component
         $usuario_id,
         $categoria_asesor,
         $celular;
+
+    public string $filtroEstado = 'todos';
 
     public $roles = [], $rolesSeleccionados = [];
     public $nuevaPassword;
@@ -212,11 +217,63 @@ class Index extends Component
         );
     }
 
-    public function render()
+    public function cambiarEstadoUsuario(int $id)
     {
-        return view('livewire.admin.usuarios.index', [
-            'usuarios' => User::with('roles')->get(),
-            'roles' => Role::all(),
-        ]);
+        abort_unless(
+            auth()->user()->can('Administrar usuarios'),
+            403
+        );
+
+        if ((int) auth()->id() === $id) {
+            session()->flash(
+                'error',
+                'No puedes inactivar tu propio usuario.'
+            );
+
+            return;
+        }
+
+        $activo = DB::transaction(function () use ($id) {
+
+            $usuario = User::lockForUpdate()->findOrFail($id);
+
+            $usuario->activo = !$usuario->activo;
+            $usuario->save();
+
+            // Revocar los tokens de la aplicación móvil.
+            if (!$usuario->activo) {
+                $usuario->tokens()->delete();
+            }
+
+            return $usuario->activo;
+        });
+
+        $this->usuarios = User::with('roles')->get();
+
+        session()->flash(
+            'success',
+            $activo
+                ? 'Usuario activado correctamente.'
+                : 'Usuario inactivado correctamente.'
+        );
     }
+
+public function render()
+{
+    return view('livewire.admin.usuarios.index', [
+
+        'usuarios' => User::with('roles')
+            ->orderBy('name')
+            ->get(),
+
+        'roles' => Role::all(),
+
+        'totalUsuarios' => User::count(),
+
+        'totalActivos' => User::where('activo', true)->count(),
+
+        'totalInactivos' => User::where('activo', false)->count(),
+
+    ]);
+}
 }

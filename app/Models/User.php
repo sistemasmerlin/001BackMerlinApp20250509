@@ -29,7 +29,8 @@ class User extends Authenticatable
         'codigo_asesor', 
         'nombre_asesor',
         'codigo_recibos',
-        'categoria_asesor'
+        'categoria_asesor',
+        'activo',
     ];
 
     /**
@@ -52,6 +53,7 @@ class User extends Authenticatable
         return [
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
+            'activo' => 'boolean',
         ];
     }
 
@@ -86,5 +88,15 @@ class User extends Authenticatable
     public function integrador()
     {
         return $this->hasOne(Integrador::class);
+    }
+
+    public function scopeActivos($query)
+    {
+        return $query->where('activo', true);
+    }
+
+    public function scopeInactivos($query)
+    {
+        return $query->where('activo', false);
     }
 }
