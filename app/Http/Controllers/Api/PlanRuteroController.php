@@ -245,7 +245,7 @@ public function guardarDia(Request $request, string $fecha): JsonResponse
         );
     }
 
-    private function puntosDelAsesor(string $codigoAsesor): Collection
+    public function puntosDelAsesor(string $codigoAsesor, ?string $nit = null): Collection
     {
         return DB::connection('sqlsrv')
             ->table('t200_mm_terceros as t200')
@@ -279,6 +279,7 @@ public function guardarDia(Request $request, string $fecha): JsonResponse
             ->where('t201.f201_ind_estado_activo', 1)
             ->where('t201.f201_id_sucursal', '<>', '001')
             ->where('t201.f201_id_vendedor', $codigoAsesor)
+            ->when($nit !== null, fn ($query) => $query->where('t200.f200_nit', $nit))
             ->where('t215.f215_ind_estado', 1)
             ->where('t015.f015_id_pais', 169)
             ->get([
@@ -680,6 +681,9 @@ public function guardarDia(Request $request, string $fecha): JsonResponse
                 'mes' => $mes,
                 'plan' => $plan,
                 'asesor' => $request->user(),
+                'nombreAprobador' => ($plan->aprobado_por ?? null)
+                    ? DB::table('users')->where('id', $plan->aprobado_por)->value('name')
+                    : null,
                 'ruta' => $filas->groupBy('fecha'),
                 'gastosPorSemana' => $gastos->groupBy(
                     fn(array $dia) =>
