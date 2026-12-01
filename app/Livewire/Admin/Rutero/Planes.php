@@ -18,11 +18,9 @@ class Planes extends Component
     ];
 
     public const ROL_LIDER = 'Líder comercial';
-
     public string $mes = '';
-
+    public string $mensaje = '';
     public ?int $planSeleccionadoId = null;
-
     public function mount(): void
     {
         $this->mes = now('America/Bogota')->format('Y-m');
@@ -57,8 +55,8 @@ class Planes extends Component
         $plan = $this->planSeleccionadoId === null
             ? null
             : (clone $consulta)
-                ->where('p.id', $this->planSeleccionadoId)
-                ->first();
+            ->where('p.id', $this->planSeleccionadoId)
+            ->first();
 
         $dias = collect();
 
@@ -84,7 +82,7 @@ class Planes extends Component
                     'v.direccion',
                 ])
                 ->groupBy('fecha')
-                ->map(fn ($filas) => $filas->groupBy('ciudad_id'));
+                ->map(fn($filas) => $filas->groupBy('ciudad_id'));
         }
 
         $planes = $consulta
@@ -107,23 +105,64 @@ class Planes extends Component
             ->orderBy('p.id')
             ->paginate(50);
 
-            $codigosCiudades = DB::table('rutero_dias as d')
-    ->join('rutero_dia_ciudades as c', 'c.dia_id', '=', 'd.id')
-    ->whereIn('d.plan_id', $planes->getCollection()->pluck('id'))
-    ->whereNotNull('c.codigo_departamento')
-    ->whereNotNull('c.codigo_ciudad')
-    ->select('d.plan_id', 'c.codigo_departamento', 'c.codigo_ciudad')
-    ->distinct()
-    ->orderBy('c.codigo_departamento')
-    ->orderBy('c.codigo_ciudad')
-    ->get()
-    ->groupBy('plan_id')
-    ->map(fn ($ciudades) => $ciudades
-        ->map(fn ($ciudad) => $ciudad->codigo_departamento . '-' . $ciudad->codigo_ciudad)
-        ->implode(', ')
-    );
+        $codigosCiudades = DB::table('rutero_dias as d')
+            ->join('rutero_dia_ciudades as c', 'c.dia_id', '=', 'd.id')
+            ->whereIn('d.plan_id', $planes->getCollection()->pluck('id'))
+            ->whereNotNull('c.codigo_departamento')
+            ->whereNotNull('c.codigo_ciudad')
+            ->select('d.plan_id', 'c.codigo_departamento', 'c.codigo_ciudad')
+            ->distinct()
+            ->orderBy('c.codigo_departamento')
+            ->orderBy('c.codigo_ciudad')
+            ->get()
+            ->groupBy('plan_id')
+            ->map(
+                fn($ciudades) => $ciudades
+                    ->map(fn($ciudad) => $ciudad->codigo_departamento . '-' . $ciudad->codigo_ciudad)
+                    ->implode(', ')
+            );
 
         return view('livewire.admin.rutero.planes', compact('planes', 'plan', 'dias', 'codigosCiudades'));
+    }
+
+    public function puedeAprobar(): bool
+    {
+        return auth()->user()?->hasRole('Administrador General') ?? false;
+    }
+
+    public function aprobarPlan(int $planId): void
+    {
+        abort_unless($this->puedeAprobar(), 403);
+
+        $this->reset('mensaje');
+        $this->resetValidation();
+
+        DB::transaction(function () use ($planId): void {
+
+            $plan = $this->planesDelMes()
+                ->where('p.id', $planId)
+                ->lockForUpdate()
+                ->first();
+
+            abort_if($plan === null, 404, 'El plan no existe.');
+
+            if ($plan->estado !== 'en_revision') {
+                throw \Illuminate\Validation\ValidationException::withMessages([
+                    'aprobacion' => 'Solo se pueden aprobar rutas que estén en revisión.',
+                ]);
+            }
+
+            DB::table('rutero_planes')
+                ->where('id', $plan->id)
+                ->update([
+                    'estado' => 'aprobado',
+                    'aprobado_at' => now(),
+                    'aprobado_por' => auth()->id(),
+                    'updated_at' => now(),
+                ]);
+        }, 3);
+
+        $this->mensaje = 'El plan de ruta ha sido aprobado correctamente.';
     }
 
     private function planesDelMes(): Builder
@@ -143,10 +182,15 @@ class Planes extends Component
         $consulta = DB::table('rutero_planes as p')
             ->join('users as u', 'u.id', '=', 'p.asesor_id')
             ->where('p.periodo', $periodo)
+            ->leftJoin('users as aprobador', 'aprobador.id', '=', 'p.aprobado_por')
             ->select([
                 'p.id',
                 'p.periodo',
                 'p.estado',
+                'p.enviado_revision_at',
+                'p.aprobado_at',
+                'p.aprobado_por',
+                'aprobador.name as nombre_aprobador',
                 'u.name as asesor',
                 'u.codigo_asesor',
             ]);

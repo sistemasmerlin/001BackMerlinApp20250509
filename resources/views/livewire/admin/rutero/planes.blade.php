@@ -8,7 +8,7 @@
             </label>
 
             <input id="mes-rutero" type="month" wire:model.live="mes"
-                   class="rounded-lg border px-3 py-2 dark:bg-zinc-900">
+                class="rounded-lg border px-3 py-2 dark:bg-zinc-900">
         </div>
     </div>
 
@@ -33,7 +33,15 @@
                             <span class="block text-xs">{{ $fila->codigo_asesor }}</span>
                         </td>
                         <td class="px-4 py-3">
-                            {{ ucfirst(str_replace('_', ' ', $fila->estado)) }}
+                            <span @class([
+                                'inline-flex rounded-full px-3 py-1 text-xs font-semibold',
+                                'bg-blue-100 text-blue-800' => $fila->estado === 'borrador',
+                                'bg-amber-100 text-amber-800' => $fila->estado === 'en_revision',
+                                'bg-green-100 text-green-800' => $fila->estado === 'aprobado',
+                                'bg-red-100 text-red-800' => $fila->estado === 'devuelto',
+                            ])>
+                                {{ ucfirst(str_replace('_', ' ', $fila->estado)) }}
+                            </span>
                         </td>
                         <td class="px-4 py-3">{{ $fila->dias_programados }}</td>
                         <td class="px-4 py-3 tabular-nums">
@@ -41,10 +49,8 @@
                         </td>
                         <td class="px-4 py-3">{{ $fila->visitas_programadas }}</td>
                         <td class="px-4 py-3">
-                            <button type="button"
-                                    wire:click="abrirPlan({{ $fila->id }})"
-                                    wire:loading.attr="disabled"
-                                    class="rounded-lg border px-3 py-1.5 font-medium">
+                            <button type="button" wire:click="abrirPlan({{ $fila->id }})"
+                                wire:loading.attr="disabled" class="rounded-lg border px-3 py-1.5 font-medium">
                                 Ver ruta
                             </button>
                         </td>
@@ -70,10 +76,69 @@
                     <p class="text-sm">Plan de {{ $mes }}</p>
                 </div>
 
-                <button type="button" wire:click="cerrarPlan"
-                        class="rounded-lg border px-3 py-1.5 text-sm">
+                <button type="button" wire:click="cerrarPlan" class="rounded-lg border px-3 py-1.5 text-sm">
                     Cerrar detalle
                 </button>
+            </div>
+
+
+            <div class="rounded-lg border p-4">
+                <div class="flex flex-wrap items-center justify-between gap-4">
+
+                    <div>
+                        <p class="text-xs font-semibold uppercase">
+                            Estado del rutero
+                        </p>
+
+                        <p class="mt-1 text-lg font-bold">
+                            {{ ucfirst(str_replace('_', ' ', $plan->estado)) }}
+                        </p>
+
+                        @if ($plan->enviado_revision_at)
+                            <p class="mt-1 text-sm">
+                                Enviado a revisión:
+                                {{ \Carbon\Carbon::parse($plan->enviado_revision_at)->format('d/m/Y H:i') }}
+                            </p>
+                        @endif
+
+                        @if ($plan->aprobado_at)
+                            <p class="mt-1 text-sm text-green-700">
+                                Aprobado el:
+                                {{ \Carbon\Carbon::parse($plan->aprobado_at)->format('d/m/Y H:i') }}
+                            </p>
+
+                            <p class="text-sm text-green-700">
+                                Aprobado por:
+                                {{ $plan->nombre_aprobador ?? 'Usuario no disponible' }}
+                            </p>
+                        @endif
+                    </div>
+
+                    @if ($this->puedeAprobar() && $plan->estado === 'en_revision')
+                        <button type="button" wire:click="aprobarPlan({{ $plan->id }})"
+                            wire:confirm="¿Está seguro de aprobar este rutero comercial?" wire:loading.attr="disabled"
+                            wire:target="aprobarPlan"
+                            class="rounded-lg bg-green-700 px-5 py-2.5
+                           font-semibold text-white hover:bg-green-800
+                           disabled:opacity-50">
+
+                            <span wire:loading.remove wire:target="aprobarPlan">
+                                Aprobar ruta
+                            </span>
+
+                            <span wire:loading wire:target="aprobarPlan">
+                                Aprobando...
+                            </span>
+                        </button>
+                    @endif
+
+                </div>
+
+                @error('aprobacion')
+                    <p class="mt-3 text-sm font-medium text-red-700">
+                        {{ $message }}
+                    </p>
+                @enderror
             </div>
 
             @forelse ($dias as $fecha => $ciudades)
@@ -112,9 +177,19 @@
                         </div>
                     @endforeach
                 </details>
-            @empty
-                <p class="text-sm">Este plan todavía no tiene ciudades programadas.</p>
-            @endforelse
-        </section>
-    @endif
-</div>
+                @empty
+                    <p class="text-sm">Este plan todavía no tiene ciudades programadas.</p>
+                @endforelse
+            </section>
+        @endif
+
+
+        @if ($mensaje)
+    <div role="status"
+         class="rounded-lg border border-green-300 bg-green-50
+                p-4 font-medium text-green-800">
+        {{ $mensaje }}
+    </div>
+@endif
+
+    </div>
