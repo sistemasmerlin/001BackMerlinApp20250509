@@ -49,7 +49,7 @@
             <strong>Estado: {{ $estado }}</strong>
 
             <p style="margin-bottom:0;">
-                Corrida #{{ $corrida?->id ?? 'N/A' }}
+                ID de sincronización: {{ $corrida?->id ?? 'No disponible' }}
             </p>
 
         </div>

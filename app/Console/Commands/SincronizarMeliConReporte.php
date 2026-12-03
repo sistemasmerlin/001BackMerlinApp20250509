@@ -34,7 +34,11 @@ class SincronizarMeliConReporte extends Command
 
             $this->info('Iniciando sincronización de Mercado Libre...');
 
-            $codigo = Artisan::call('meli:sincronizar');
+
+$codigo = Artisan::call('meli:sincronizar', [
+    '--programada' => true,
+]);
+            
 
             $this->output->write(Artisan::output());
 
@@ -102,16 +106,29 @@ class SincronizarMeliConReporte extends Command
             ->filter(fn (array $fila) => isset($fila['error']))
             ->count();
 
-        $estado = match (true) {
-            $error !== null => 'ERROR',
-            $corrida === null => 'SIN CORRIDA',
-            $codigo !== 0 => 'CON ERRORES',
-            $corrida->estado === SincronizacionCorrida::ESTADO_OK
-                => $corrida->simulacion
-                    ? 'SIMULACIÓN'
-                    : 'EXITOSA',
-            default => strtoupper($corrida->estado),
-        };
+$estado = match (true) {
+    $error !== null => 'ERROR DE SINCRONIZACIÓN',
+
+    $corrida === null => 'SIN REGISTRO DE SINCRONIZACIÓN',
+
+    $corrida->estado === SincronizacionCorrida::ESTADO_FALLIDA
+        => 'SINCRONIZACIÓN FALLIDA',
+
+    $codigo !== 0 => 'SINCRONIZACIÓN CON ERRORES',
+
+    $corrida->estado === SincronizacionCorrida::ESTADO_OK
+        => $corrida->simulacion
+            ? 'SIMULACIÓN'
+            : 'EXITOSA',
+
+    $corrida->estado === SincronizacionCorrida::ESTADO_CON_ERRORES
+        => 'SINCRONIZACIÓN CON ERRORES',
+
+    $corrida->estado === SincronizacionCorrida::ESTADO_EN_CURSO
+        => 'SINCRONIZACIÓN EN PROCESO',
+
+    default => strtoupper($corrida->estado),
+};
 
         $datos = [
             'corrida' => $corrida,
