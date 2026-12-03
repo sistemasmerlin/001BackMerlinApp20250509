@@ -2,56 +2,51 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Attributes\Fillable;
-use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-// Cuenta de Mercado Libre conectada. Concentra aquí el estado de
-// la conexión para que ningún job tenga que deducirlo leyendo fechas sueltas.
-#[Fillable([
-    'seller_id',
-    'nickname',
-    'access_token',
-    'refresh_token',
-    'expires_at',
-    'scopes',
-    'entorno',
-    'estado',
-    'ultimo_error',
-    'ultima_sincronizacion_at',
-    'conectado_por',
-])]
-#[Hidden(['access_token', 'refresh_token'])]
 class MeliCuenta extends Model
 {
+    protected $fillable = [
+        'seller_id',
+        'nickname',
+        'access_token',
+        'refresh_token',
+        'expires_at',
+        'scopes',
+        'entorno',
+        'estado',
+        'ultimo_error',
+        'ultima_sincronizacion_at',
+        'conectado_por',
+    ];
+
+    protected $hidden = [
+        'access_token',
+        'refresh_token',
+    ];
+
     /** Conexión sana: se puede operar. */
     public const ESTADO_ACTIVA = 'active';
 
-    /** MELI dejó de aceptar las credenciales y hace falta que un humano re-autorice. */
+    /** Requiere autorización nuevamente. */
     public const ESTADO_REQUIERE_REAUTORIZACION = 'needs_reauth';
 
-    /** El vendedor retiró el permiso desde su cuenta. */
+    /** El vendedor retiró el permiso. */
     public const ESTADO_REVOCADA = 'revoked';
 
-    // Entornos. MELI no tiene host de pruebas —la API es la
-    // misma—, así que lo que separa producción de pruebas es con qué cuenta se habla.
-    /** La cuenta real de la tienda. */
+    /** Cuenta real de la tienda. */
     public const ENTORNO_PRODUCCION = 'produccion';
 
-    /** Usuario de prueba creado con POST /users/test_user. */
+    /** Usuario de prueba. */
     public const ENTORNO_PRUEBAS = 'pruebas';
 
     /**
-     * Get the attributes that should be cast.
-     *
-     * @return array<string, string>
+     * Conversión de atributos.
      */
     protected function casts(): array
     {
         return [
-            // Los tokens son la credencial más sensible de la integración: quien los
-            // tenga puede modificar el catálogo de la tienda. Nunca en claro.
             'access_token' => 'encrypted',
             'refresh_token' => 'encrypted',
             'expires_at' => 'datetime',
@@ -60,11 +55,7 @@ class MeliCuenta extends Model
     }
 
     /**
-     * Cuenta conectada para el entorno pedido.
-     *
-     * Es el punto único donde se resuelve "¿contra qué cuenta opero?". Los servicios de
-     * API llaman aquí en vez de buscar la cuenta por su cuenta, para que cambiar el flag
-     * de producción en un solo sitio cambie el destino de todas las llamadas.
+     * Cuenta conectada para el entorno solicitado.
      */
     public static function delEntorno(string $entorno): ?self
     {
@@ -75,7 +66,7 @@ class MeliCuenta extends Model
     }
 
     /**
-     * Usuario de Merlin que autorizó la conexión.
+     * Usuario que autorizó la conexión.
      */
     public function conectadoPor(): BelongsTo
     {
@@ -83,18 +74,18 @@ class MeliCuenta extends Model
     }
 
     /**
-     * ¿Hay que refrescar el token?
-     *
-     * El margen por defecto son 10 minutos: se refresca antes de que expire, no cuando
-     * MELI ya respondió 401. Evita reintentos y latencia en mitad de una sincronización.
+     * Determina si es necesario refrescar el token.
      */
     public function necesitaRefresco(int $margenSegundos = 600): bool
     {
-        return $this->expires_at->subSeconds($margenSegundos)->isPast();
+        return $this->expires_at
+            ->copy()
+            ->subSeconds($margenSegundos)
+            ->isPast();
     }
 
     /**
-     * ¿La conexión sirve para operar?
+     * Determina si la cuenta está activa.
      */
     public function estaActiva(): bool
     {
@@ -102,10 +93,7 @@ class MeliCuenta extends Model
     }
 
     /**
-     * Marca la cuenta como caída y deja el motivo a la vista del operador.
-     *
-     * Se llama cuando un 401 sobrevive a un refresco. A partir de aquí los jobs de esta
-     * cuenta deben detenerse: reintentar solo quema cuota y llena los logs.
+     * Marca la cuenta para una nueva autorización.
      */
     public function marcarParaReautorizar(string $motivo): void
     {
