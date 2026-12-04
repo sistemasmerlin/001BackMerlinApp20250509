@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use Illuminate\Support\ServiceProvider;
 use Laravel\Sanctum\Sanctum;
+use Illuminate\Support\Carbon;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -21,5 +22,11 @@ class AppServiceProvider extends ServiceProvider
                     && (bool) $accessToken->tokenable?->activo;
             }
         );
+
+        Carbon::macro('local', function () {
+            return $this->copy()->timezone(
+                config('app.zona_visual', 'America/Bogota')
+            );
+        });
     }
 }
