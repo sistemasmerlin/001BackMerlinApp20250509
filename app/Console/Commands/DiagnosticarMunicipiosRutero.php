@@ -13,7 +13,8 @@ class DiagnosticarMunicipiosRutero extends Command
 {
     protected $signature = 'rutero:diagnosticar-municipios
         {fecha : Fecha en Colombia (AAAA-MM-DD)}
-        {--asesor= : Código del asesor, incluidos los ceros iniciales}';
+        {--asesor= : Código del asesor, incluidos los ceros iniciales}
+        {--cruzar : Compara los municipios identificados con el rutero de la fecha}';
 
     protected $description = 'Identifica municipios en las direcciones históricas de visitas, sin modificar datos';
 
@@ -95,7 +96,116 @@ class DiagnosticarMunicipiosRutero extends Command
             $this->table(['ID de reporte', 'Asesor'], $pendientes);
         }
 
+        if ($this->option('cruzar')) {
+            $this->mostrarCruce($fecha, $asesor, $grupos);
+        }
+
         return self::SUCCESS;
+    }
+
+    private function mostrarCruce(string $fecha, string $asesor, array $visitas): void
+    {
+        $planes = DB::table('rutero_planes as p')
+            ->join('users as u', 'u.id', '=', 'p.asesor_id')
+            ->leftJoin('rutero_dias as d', function ($join) use ($fecha): void {
+                $join->on('d.plan_id', '=', 'p.id')->where('d.fecha', '=', $fecha);
+            })
+            ->leftJoin('rutero_dia_ciudades as c', 'c.dia_id', '=', 'd.id')
+            ->where('p.periodo', substr($fecha, 0, 7) . '-01')
+            ->when($asesor !== '', fn ($query) => $query->where('u.codigo_asesor', $asesor))
+            ->get([
+                'p.id as plan_id', 'p.estado as estado_plan',
+                'u.codigo_asesor as asesor', 'c.id as ciudad_id',
+                'c.ciudad', 'c.departamento', 'c.codigo_departamento', 'c.codigo_ciudad',
+            ])
+            ->filter(fn ($fila) => trim((string) $fila->asesor) !== '')
+            ->groupBy(fn ($fila) => trim((string) $fila->asesor));
+
+        $porAsesor = collect($visitas)->groupBy('asesor');
+        $asesores = $planes->keys()->merge($porAsesor->keys());
+
+        if ($asesor !== '') {
+            $asesores->push($asesor);
+        }
+
+        $filas = [];
+        $resumen = [];
+
+        foreach ($asesores->unique()->sort(SORT_STRING) as $codigo) {
+            $planesAsesor = $planes->get($codigo, collect());
+            $visitasAsesor = $porAsesor->get($codigo, collect());
+            $plan = $planesAsesor->first();
+            $ambiguo = $planesAsesor->pluck('plan_id')->unique()->count() > 1;
+            $programadas = [];
+            $sinCodigos = [];
+
+            if (! $ambiguo) {
+                foreach ($planesAsesor->whereNotNull('ciudad_id') as $ciudad) {
+                    $dep = trim((string) $ciudad->codigo_departamento);
+                    $mun = trim((string) $ciudad->codigo_ciudad);
+                    if ($dep === '' || $mun === '') {
+                        $sinCodigos[$ciudad->ciudad_id] = $ciudad;
+                        continue;
+                    }
+                    $programadas[$dep . '|' . $mun] = $ciudad;
+                }
+            }
+
+            $visitasPorMunicipio = $visitasAsesor->keyBy(fn (array $grupo) =>
+                $grupo['cod_dep'] . '|' . $grupo['cod_mun']
+            );
+            $cubiertas = 0;
+
+            foreach ($programadas as $clave => $ciudad) {
+                $cantidad = $visitasPorMunicipio->get($clave)['visitas'] ?? 0;
+                if ($cantidad > 0) {
+                    $cubiertas++;
+                }
+                $filas[] = [
+                    $codigo, $ciudad->ciudad, $ciudad->departamento,
+                    $ciudad->codigo_departamento, $ciudad->codigo_ciudad, $cantidad,
+                    $cantidad > 0 ? 'Programado y visitado' : 'Programado sin visita identificada',
+                ];
+            }
+
+            foreach ($sinCodigos as $ciudad) {
+                $filas[] = [$codigo, $ciudad->ciudad, $ciudad->departamento, '—', '—', '—', 'Programación sin códigos'];
+            }
+
+            foreach ($visitasPorMunicipio as $clave => $grupo) {
+                if (isset($programadas[$clave])) {
+                    continue;
+                }
+
+                $estado = match (true) {
+                    $ambiguo => 'Asesor con más de un plan',
+                    $plan === null => 'Asesor sin plan del mes',
+                    $sinCodigos !== [] => 'Programación incompleta: cruce por verificar',
+                    $programadas === [] => 'Sin municipios programados ese día',
+                    default => 'Visita fuera de ruta',
+                };
+                $filas[] = [
+                    $codigo, $grupo['municipio'], $grupo['departamento'],
+                    $grupo['cod_dep'], $grupo['cod_mun'], $grupo['visitas'], $estado,
+                ];
+            }
+
+            $total = count($programadas);
+            $estadoPlan = $ambiguo ? 'Múltiples planes' : ($plan->estado_plan ?? 'Sin plan');
+            $cobertura = $total > 0 && $sinCodigos === []
+                ? number_format($cubiertas * 100 / $total, 1, ',', '.') . ' %'
+                : '—';
+
+            $resumen[] = [$codigo, $estadoPlan, $total + count($sinCodigos), $cubiertas, $cobertura];
+        }
+
+        $this->info('Cruce con el rutero del día (cualquier estado del plan)');
+        if ($filas !== []) {
+            $this->table(['Asesor', 'Municipio', 'Departamento', 'Cód. depto.', 'Cód. municipio', 'Visitas', 'Resultado'], $filas);
+        }
+        if ($resumen !== []) {
+            $this->table(['Asesor', 'Estado del plan', 'Programados', 'Cubiertos', 'Cobertura identificada'], $resumen);
+        }
     }
 
     private function catalogoMunicipios(): array
