@@ -1,6 +1,14 @@
 <div class="space-y-6 p-4 sm:p-6">
     <div class="flex flex-wrap items-end justify-between gap-4">
-        <h1 class="text-xl font-semibold">Planes de ruta</h1>
+        <div class="flex flex-wrap items-center gap-3">
+            <h1 class="text-xl font-semibold">Planes de ruta</h1>
+            @if (\Illuminate\Support\Facades\Route::has('rutero.seguimiento'))
+                <a href="{{ route('rutero.seguimiento') }}" wire:navigate
+                    class="rounded-lg border px-3 py-2 text-sm font-semibold">
+                    Seguimiento mensual
+                </a>
+            @endif
+        </div>
 
         <div>
             <label for="mes-rutero" class="mb-1 block text-sm font-medium">

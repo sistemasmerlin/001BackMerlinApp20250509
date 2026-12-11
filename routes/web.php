@@ -342,6 +342,8 @@ Route::get('inventario', InventarioIndex::class)
         ->name('inventario.sincronizadas');
 });
 
-
+Route::get('/admin/rutero/seguimiento', \App\Livewire\Admin\Rutero\Seguimiento::class)
+    ->middleware('auth')
+    ->name('rutero.seguimiento');
 
 require __DIR__ . '/auth.php';

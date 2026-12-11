@@ -107,27 +107,6 @@
                 @endcan
 
 
-                @can('Administrar reporte visitas')
-                    <div x-show="open" class="ms-6 mt-1 space-y-1">
-                        <flux:navlist.item icon="map" :href="route('rutero.asignaciones')"
-                            :current="request()->routeIs('rutero.asignaciones')" wire:navigate>
-                            {{ __('Rutero comercial') }}
-                        </flux:navlist.item>
-                    </div>
-                @endcan
-
-                @can('Administrar reporte visitas')
-                    <div x-show="open" class="ms-6 mt-1 space-y-1">
-                        <flux:navlist variant="outline" class="px-4">
-                            <flux:navlist.item icon="map" :href="route('rutero.planes')"
-                                :current="request()->routeIs('rutero.planes')" wire:navigate>
-                                Planes de ruta
-                            </flux:navlist.item>
-                        </flux:navlist>
-                    </div>
-                @endcan
-
-
                 @can('Administrar backorder')
                     <div x-show="open" class="ms-6 mt-1 space-y-1">
                         <flux:navlist.item :href="route('backOrder.index')" :current="request()->routeIs('backOrder.*')"
@@ -200,6 +179,53 @@
                 @endcan
             </div>
         @endcan
+        @php
+            $usuarioMenuRutero = auth()->user();
+            $puedeConsultarRutero = $usuarioMenuRutero && (
+                $usuarioMenuRutero->hasAnyRole(\App\Livewire\Admin\Rutero\Planes::ROLES_GLOBALES)
+                || $usuarioMenuRutero->hasRole(\App\Livewire\Admin\Rutero\Planes::ROL_LIDER)
+            );
+            $puedeAsignarRutero = $usuarioMenuRutero?->can('Administrar reporte visitas') ?? false;
+        @endphp
+
+        @if ($puedeAsignarRutero || $puedeConsultarRutero)
+            <div x-data="{ open: @js(request()->routeIs('rutero.*')) }" class="px-4">
+                <button type="button" @click="open = !open" :aria-expanded="open.toString()"
+                    aria-controls="menu-rutero-comercial"
+                    class="flex w-full items-center gap-2 rounded-lg px-1 py-1 text-base font-medium text-zinc-200 transition-colors hover:bg-white hover:text-blue-500 dark:text-zinc-200">
+                    <flux:icon name="map" class="h-5 w-5" />
+                    <span>{{ __('Rutero comercial') }}</span>
+                    <flux:icon x-show="!open" name="chevron-down" class="ms-auto h-5 w-5" />
+                    <flux:icon x-show="open" name="chevron-up" class="ms-auto h-5 w-5" />
+                </button>
+
+                <div id="menu-rutero-comercial" x-show="open" class="ms-6 mt-1">
+                    <flux:navlist variant="outline">
+                        @if ($puedeAsignarRutero)
+                            <flux:navlist.item :href="route('rutero.asignaciones')"
+                                :current="request()->routeIs('rutero.asignaciones')" wire:navigate>
+                                {{ __('Asignación de asesores') }}
+                            </flux:navlist.item>
+                        @endif
+
+                        @if ($puedeConsultarRutero)
+                            <flux:navlist.item :href="route('rutero.planes')"
+                                :current="request()->routeIs('rutero.planes')" wire:navigate>
+                                {{ __('Planes de ruta') }}
+                            </flux:navlist.item>
+
+                            @if (\Illuminate\Support\Facades\Route::has('rutero.seguimiento'))
+                                <flux:navlist.item :href="route('rutero.seguimiento')"
+                                    :current="request()->routeIs('rutero.seguimiento')" wire:navigate>
+                                    {{ __('Seguimiento mensual') }}
+                                </flux:navlist.item>
+                            @endif
+                        @endif
+                    </flux:navlist>
+                </div>
+            </div>
+        @endif
+
         @can('Logistica')
             <div x-data="{ open: false }" class="px-4">
                 <button @click="open = !open"
