@@ -58,6 +58,7 @@ use App\Livewire\Admin\Rutero\Asignaciones as RuteroAsignaciones;
 use App\Livewire\Admin\Rutero\Planes as RuteroPlanes;
 use App\Livewire\Admin\Meli\ConexionIndex;
 use App\Livewire\Admin\Meli\InventarioIndex;
+use App\Livewire\Admin\Meli\SincronizacionDetalle;
 use App\Livewire\Admin\Meli\SincronizacionIndex;
 
 Route::get('/', function () {
@@ -296,10 +297,10 @@ Route::get('sincronizacion', SincronizacionIndex::class)
         ->name('sincronizacion.ejecutar');
 
     // cambio --- 14/10/2026: detalle de una corrida, la foto completa de lo que comparó.
-    Route::get('sincronizacion/{corrida}', [SincronizacionController::class, 'show'])
-        ->whereNumber('corrida')
-        ->middleware('can:inventario.ver')
-        ->name('sincronizacion.show');
+Route::get('sincronizacion/{corrida}', SincronizacionDetalle::class)
+    ->whereNumber('corrida')
+    ->middleware('can:inventario.ver')
+    ->name('sincronizacion.show');
 
     // El inventario es solo de consulta: los datos llegan del API del ERP y la corrida
     // programada (8 am; cambio --- 01/10/2026, antes 6 am) los impone en Mercado Libre. Editarlos aquí solo crearía conflictos.

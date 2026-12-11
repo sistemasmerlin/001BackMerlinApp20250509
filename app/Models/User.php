@@ -30,6 +30,8 @@ class User extends Authenticatable
         'nombre_asesor',
         'codigo_recibos',
         'categoria_asesor',
+        'tipo_ruta',
+        'valor_viaticos',
         'activo',
     ];
 
@@ -54,6 +56,7 @@ class User extends Authenticatable
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'activo' => 'boolean',
+            'valor_viaticos' => 'decimal:2',
         ];
     }
 

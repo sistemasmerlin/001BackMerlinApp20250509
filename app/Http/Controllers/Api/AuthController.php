@@ -163,6 +163,8 @@ class AuthController extends Controller
                 'celular' => $user->celular,
                 'cedula' => $user->cedula,
                 'categoria_asesor' => $user->categoria_asesor,
+                'tipo_ruta' => $user->tipo_ruta,
+                'valor_viaticos' => $user->valor_viaticos,
                 'relacionados' => $relacionados,
             ],
 

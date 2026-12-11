@@ -1,69 +1,51 @@
 <div class="space-y-6">
 
     {{-- Header --}}
-<div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-    <div>
-        <h1 class="text-xl font-semibold text-zinc-900 dark:text-white">
-            Usuarios
-        </h1>
+    <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+            <h1 class="text-xl font-semibold text-zinc-900 dark:text-white">
+                Usuarios
+            </h1>
 
-        <p class="text-sm text-zinc-500 dark:text-zinc-400">
-            Gestiona usuarios, roles y categoría de asesor.
-        </p>
-    </div>
+            <p class="text-sm text-zinc-500 dark:text-zinc-400">
+                Gestiona usuarios, roles, categoría de asesor, rutas y viáticos.
+            </p>
+        </div>
 
-    <div class="flex flex-wrap items-center justify-end gap-2">
+        <div class="flex flex-wrap items-center justify-end gap-2">
 
-        <button
-            type="button"
-            wire:click="exportarExcel"
-            wire:loading.attr="disabled"
-            wire:target="exportarExcel"
-            class="inline-flex items-center gap-2 rounded-lg bg-emerald-600
+            <button type="button" wire:click="exportarExcel" wire:loading.attr="disabled" wire:target="exportarExcel"
+                class="inline-flex items-center gap-2 rounded-lg bg-emerald-600
                    px-4 py-2 text-sm font-medium text-white transition
                    hover:bg-emerald-500 disabled:cursor-not-allowed
                    disabled:opacity-60 focus:outline-none
-                   focus:ring-2 focus:ring-emerald-400"
-        >
-            <svg
-                xmlns="http://www.w3.org/2000/svg"
-                class="h-4 w-4"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                stroke-width="2"
-            >
-                <path
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    d="M12 4v12m0 0 4-4m-4 4-4-4M5 20h14"
-                />
-            </svg>
+                   focus:ring-2 focus:ring-emerald-400">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24"
+                    stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v12m0 0 4-4m-4 4-4-4M5 20h14" />
+                </svg>
 
-            <span wire:loading.remove wire:target="exportarExcel">
-                Exportar Excel
-            </span>
+                <span wire:loading.remove wire:target="exportarExcel">
+                    Exportar Excel
+                </span>
 
-            <span wire:loading wire:target="exportarExcel">
-                Generando...
-            </span>
-        </button>
+                <span wire:loading wire:target="exportarExcel">
+                    Generando...
+                </span>
+            </button>
 
-        <button
-            type="button"
-            wire:click="abrirModal"
-            class="inline-flex items-center gap-2 rounded-lg bg-zinc-900
+            <button type="button" wire:click="abrirModal"
+                class="inline-flex items-center gap-2 rounded-lg bg-zinc-900
                    px-4 py-2 text-sm font-medium text-white transition
                    hover:bg-zinc-800 dark:bg-white dark:text-zinc-900
                    dark:hover:bg-zinc-200 focus:outline-none
-                   focus:ring-2 focus:ring-zinc-400"
-        >
-            <span class="text-base leading-none">+</span>
-            Nuevo usuario
-        </button>
+                   focus:ring-2 focus:ring-zinc-400">
+                <span class="text-base leading-none">+</span>
+                Nuevo usuario
+            </button>
 
+        </div>
     </div>
-</div>
 
     {{-- Alerts --}}
     @if (session()->has('success'))
@@ -85,47 +67,45 @@
 
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
 
-    <div class="rounded-xl border p-4 dark:border-zinc-700">
-        <p class="text-sm text-zinc-500">Total usuarios</p>
-        <p class="text-2xl font-bold">
-            {{ $totalUsuarios }}
-        </p>
+        <div class="rounded-xl border p-4 dark:border-zinc-700">
+            <p class="text-sm text-zinc-500">Total usuarios</p>
+            <p class="text-2xl font-bold">
+                {{ $totalUsuarios }}
+            </p>
+        </div>
+
+        <div class="rounded-xl border p-4 dark:border-zinc-700">
+            <p class="text-sm text-zinc-500">Usuarios activos</p>
+            <p class="text-2xl font-bold text-green-600">
+                {{ $totalActivos }}
+            </p>
+        </div>
+
+        <div class="rounded-xl border p-4 dark:border-zinc-700">
+            <p class="text-sm text-zinc-500">Usuarios inactivos</p>
+            <p class="text-2xl font-bold text-red-600">
+                {{ $totalInactivos }}
+            </p>
+        </div>
+
     </div>
 
-    <div class="rounded-xl border p-4 dark:border-zinc-700">
-        <p class="text-sm text-zinc-500">Usuarios activos</p>
-        <p class="text-2xl font-bold text-green-600">
-            {{ $totalActivos }}
-        </p>
-    </div>
+    <div wire:ignore class="flex items-center gap-3">
 
-    <div class="rounded-xl border p-4 dark:border-zinc-700">
-        <p class="text-sm text-zinc-500">Usuarios inactivos</p>
-        <p class="text-2xl font-bold text-red-600">
-            {{ $totalInactivos }}
-        </p>
-    </div>
+        <label for="filtroEstadoUsuarios" class="text-sm font-medium">Estado:</label>
 
-</div>
-
-<div wire:ignore class="flex items-center gap-3">
-
-    <label for="filtroEstadoUsuarios" class="text-sm font-medium">Estado:</label>
-
-    <select
-        id="filtroEstadoUsuarios"
-        onchange="filtrarEstadoUsuarios(this.value)"
-        class="rounded-lg border border-zinc-300
+        <select id="filtroEstadoUsuarios" onchange="filtrarEstadoUsuarios(this.value)"
+            class="rounded-lg border border-zinc-300
                px-3 py-2 dark:bg-zinc-800
                dark:border-zinc-700">
 
-        <option value="todos">Todos los usuarios</option>
-        <option value="activos">Usuarios activos</option>
-        <option value="inactivos">Usuarios inactivos</option>
+            <option value="todos">Todos los usuarios</option>
+            <option value="activos">Usuarios activos</option>
+            <option value="inactivos">Usuarios inactivos</option>
 
-    </select>
+        </select>
 
-</div>
+    </div>
 
     {{-- Table --}}
     <div
@@ -145,13 +125,16 @@
                             <th class="px-4 py-3">Rol</th>
                             <th class="px-4 py-3">Categoría</th>
                             <th class="px-4 py-3">Estado</th>
+                            <th class="px-4 py-3">Tipo ruta</th>
+                            <th class="px-4 py-3">Viáticos</th>
                             <th class="px-4 py-3 text-right">Acciones</th>
                         </tr>
                     </thead>
 
                     <tbody class="divide-y divide-zinc-100 dark:divide-zinc-800">
                         @foreach ($usuarios as $usuario)
-                            <tr wire:key="usuario-{{ $usuario->id }}" class="hover:bg-zinc-50 dark:hover:bg-zinc-900/30">
+                            <tr wire:key="usuario-{{ $usuario->id }}"
+                                class="hover:bg-zinc-50 dark:hover:bg-zinc-900/30">
                                 <td class="px-4 py-3">{{ $usuario->codigo_asesor }}</td>
                                 <td class="px-4 py-3">{{ $usuario->nombre_asesor ?: '—' }}</td>
                                 <td class="px-4 py-3">{{ $usuario->codigo_recibos }}</td>
@@ -202,7 +185,8 @@
                                 {{-- Estado del usuario --}}
                                 <td class="px-4 py-3" data-search="{{ $usuario->activo ? 'Activo' : 'Inactivo' }}">
                                     @if ($usuario->activo)
-                                        <span class="inline-flex items-center gap-1.5 rounded-full
+                                        <span
+                                            class="inline-flex items-center gap-1.5 rounded-full
                                                      bg-emerald-50 px-2.5 py-1 text-xs font-medium
                                                      text-emerald-700 dark:bg-emerald-900/20
                                                      dark:text-emerald-300">
@@ -212,7 +196,8 @@
                                             Activo
                                         </span>
                                     @else
-                                        <span class="inline-flex items-center gap-1.5 rounded-full
+                                        <span
+                                            class="inline-flex items-center gap-1.5 rounded-full
                                                      bg-rose-50 px-2.5 py-1 text-xs font-medium
                                                      text-rose-700 dark:bg-rose-900/20
                                                      dark:text-rose-300">
@@ -224,14 +209,28 @@
                                     @endif
                                 </td>
 
+                                {{-- Tipo de ruta --}}
+                                <td class="px-4 py-3 whitespace-nowrap">
+                                    {{ $usuario->tipo_ruta ? ucfirst($usuario->tipo_ruta) : 'Sin definir' }}
+                                </td>
+
+                                {{-- Valor de viáticos --}}
+                                <td class="px-4 py-3 whitespace-nowrap"
+                                    data-order="{{ $usuario->valor_viaticos ?? -1 }}">
+                                    @if ($usuario->valor_viaticos !== null)
+                                        <span
+                                            class="font-medium">${{ number_format($usuario->valor_viaticos, 2, ',', '.') }}</span>
+                                    @else
+                                        <span class="text-xs text-zinc-400">Sin asignar</span>
+                                    @endif
+                                </td>
+
                                 {{-- Acciones --}}
                                 <td class="px-4 py-3 text-right">
                                     <div class="inline-flex items-center gap-2">
 
                                         {{-- Editar --}}
-                                        <button
-                                            type="button"
-                                            wire:click="editarUsuario({{ $usuario->id }})"
+                                        <button type="button" wire:click="editarUsuario({{ $usuario->id }})"
                                             class="rounded-lg border border-zinc-200 px-3 py-1.5
                                                    text-xs font-medium text-zinc-700
                                                    hover:bg-zinc-50 dark:border-zinc-700
@@ -243,10 +242,8 @@
 
                                         @can('Administrar usuarios')
                                             @if ((int) auth()->id() !== (int) $usuario->id)
-
                                                 {{-- Activar / Inactivar --}}
-                                                <button
-                                                    type="button"
+                                                <button type="button"
                                                     wire:click="cambiarEstadoUsuario({{ $usuario->id }})"
                                                     wire:confirm="¿Está seguro de {{ $usuario->activo ? 'inactivar' : 'activar' }} este usuario?"
                                                     wire:loading.attr="disabled"
@@ -260,7 +257,6 @@
                                                     {{ $usuario->activo ? 'Inactivar' : 'Activar' }}
 
                                                 </button>
-
                                             @endif
                                         @endcan
 
@@ -492,6 +488,40 @@
                                 @enderror
                             </div>
 
+                            <div class="sm:col-span-2 mt-2 border-t border-zinc-200 pt-4 dark:border-zinc-800">
+                                <h3 class="text-sm font-semibold text-zinc-900 dark:text-white">Configuración comercial
+                                </h3>
+                                <p class="mt-1 text-xs text-zinc-500">Información opcional del asesor.</p>
+                            </div>
+
+                            <div>
+                                <label for="tipo_ruta"
+                                    class="text-xs font-medium text-zinc-600 dark:text-zinc-300">Tipo de ruta
+                                    (opcional)</label>
+                                <select id="tipo_ruta" wire:model.defer="tipo_ruta"
+                                    class="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-zinc-400 focus:ring-2 focus:ring-zinc-300 dark:border-zinc-800 dark:bg-zinc-950 dark:text-white">
+                                    <option value="">Sin definir</option>
+                                    <option value="ciudad">Ciudad</option>
+                                    <option value="pueblos">Pueblos</option>
+                                </select>
+                                @error('tipo_ruta')
+                                    <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                                @enderror
+                            </div>
+
+                            <div>
+                                <label for="valor_viaticos"
+                                    class="text-xs font-medium text-zinc-600 dark:text-zinc-300">Valor de viáticos
+                                    (opcional)</label>
+                                <input id="valor_viaticos" type="number" wire:model.defer="valor_viaticos"
+                                    min="0" max="9999999999.99" step="0.01" placeholder="Sin asignar"
+                                    class="mt-1 w-full rounded-lg border border-zinc-200 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-zinc-400 focus:ring-2 focus:ring-zinc-300 dark:border-zinc-800 dark:bg-zinc-950 dark:text-white">
+                                <p class="mt-1 text-xs text-zinc-500">Valor en pesos colombianos (COP).</p>
+                                @error('valor_viaticos')
+                                    <p class="mt-1 text-xs text-rose-600">{{ $message }}</p>
+                                @enderror
+                            </div>
+
                             {{-- Contraseña --}}
                             <div class="sm:col-span-2">
                                 <label class="text-xs font-medium text-zinc-600 dark:text-zinc-300">
@@ -619,104 +649,106 @@
 
 
     {{-- DataTable --}}
-@push('scripts')
-    <script>
-        function iniciarDataTable() {
+    @push('scripts')
+        <script>
+            function iniciarDataTable() {
 
-            if (!document.getElementById('tabla') || !window.jQuery || !$.fn.DataTable) {
-                return;
-            }
+                if (!document.getElementById('tabla') || !window.jQuery || !$.fn.DataTable) {
+                    return;
+                }
 
-            if ($.fn.DataTable.isDataTable('#tabla')) {
-                return;
-            }
+                if ($.fn.DataTable.isDataTable('#tabla')) {
+                    return;
+                }
 
-            $('#tabla').DataTable({
-                responsive: false,
-                fixedHeader: true,
-                scrollX: true,
-                lengthMenu: [10, 50, 100],
-                pageLength: 10,
-                stateSave: true,
+                $('#tabla').DataTable({
+                    responsive: false,
+                    fixedHeader: true,
+                    scrollX: true,
+                    lengthMenu: [10, 50, 100],
+                    pageLength: 10,
+                    stateSave: true,
 
-                columnDefs: [
-                    {
+                    columnDefs: [{
                         targets: -1,
                         orderable: false,
                         searchable: false
-                    }
-                ],
+                    }],
 
-                language: {
-                    lengthMenu: "Ver _MENU_",
-                    zeroRecords: "Sin datos",
-                    emptyTable: "No hay usuarios registrados",
-                    info: "Página _PAGE_ de _PAGES_",
-                    infoEmpty: "No hay datos disponibles",
-                    infoFiltered: "(Filtrado de _MAX_ registros totales)",
-                    search: "Buscar:",
-                    paginate: {
-                        next: "Siguiente",
-                        previous: "Anterior"
+                    language: {
+                        lengthMenu: "Ver _MENU_",
+                        zeroRecords: "Sin datos",
+                        emptyTable: "No hay usuarios registrados",
+                        info: "Página _PAGE_ de _PAGES_",
+                        infoEmpty: "No hay datos disponibles",
+                        infoFiltered: "(Filtrado de _MAX_ registros totales)",
+                        search: "Buscar:",
+                        paginate: {
+                            next: "Siguiente",
+                            previous: "Anterior"
+                        }
                     }
+                });
+
+                const filtro = document.getElementById(
+                    'filtroEstadoUsuarios'
+                );
+
+                if (filtro) {
+                    const busqueda = $('#tabla')
+                        .DataTable()
+                        .column(9)
+                        .search();
+
+                    filtro.value = busqueda === '^Activo$' ?
+                        'activos' :
+                        busqueda === '^Inactivo$' ?
+                        'inactivos' :
+                        'todos';
                 }
+            }
+
+            function filtrarEstadoUsuarios(estado) {
+
+                if (!window.jQuery || !$.fn.DataTable || !$.fn.DataTable.isDataTable('#tabla')) {
+                    return;
+                }
+
+                const tabla = $('#tabla').DataTable();
+
+                let filtro = '';
+
+                if (estado === 'activos') {
+                    filtro = '^Activo$';
+                }
+
+                if (estado === 'inactivos') {
+                    filtro = '^Inactivo$';
+                }
+
+                tabla.column(9)
+                    .search(filtro, true, false)
+                    .draw();
+            }
+
+            if (document.readyState === 'loading') {
+                document.addEventListener('DOMContentLoaded', iniciarDataTable, {
+                    once: true
+                });
+            } else {
+                iniciarDataTable();
+            }
+
+            document.removeEventListener('livewire:navigated', iniciarDataTable);
+            document.addEventListener('livewire:navigated', iniciarDataTable);
+            document.addEventListener('livewire:navigating', function limpiarTablaUsuarios() {
+                if (window.jQuery && $.fn.DataTable && $.fn.DataTable.isDataTable('#tabla')) {
+                    $('#tabla').DataTable().destroy();
+                }
+            }, {
+                once: true
             });
-
-            const filtro = document.getElementById(
-                'filtroEstadoUsuarios'
-            );
-
-            if (filtro) {
-                const busqueda = $('#tabla')
-                    .DataTable()
-                    .column(9)
-                    .search();
-
-                filtro.value = busqueda === '^Activo$'
-                    ? 'activos'
-                    : busqueda === '^Inactivo$'
-                        ? 'inactivos'
-                        : 'todos';
-            }
-        }
-
-        function filtrarEstadoUsuarios(estado) {
-
-            if (!window.jQuery || !$.fn.DataTable || !$.fn.DataTable.isDataTable('#tabla')) {
-                return;
-            }
-
-            const tabla = $('#tabla').DataTable();
-
-            let filtro = '';
-
-            if (estado === 'activos') {
-                filtro = '^Activo$';
-            }
-
-            if (estado === 'inactivos') {
-                filtro = '^Inactivo$';
-            }
-
-            tabla.column(9)
-                .search(filtro, true, false)
-                .draw();
-        }
-
-        if (document.readyState === 'loading') {
-            document.addEventListener('DOMContentLoaded', iniciarDataTable, { once: true });
-        } else {
-            iniciarDataTable();
-        }
-
-        document.removeEventListener('livewire:navigated', iniciarDataTable);
-        document.addEventListener('livewire:navigated', iniciarDataTable);
-        document.addEventListener('livewire:navigating', function limpiarTablaUsuarios() {
-            if (window.jQuery && $.fn.DataTable && $.fn.DataTable.isDataTable('#tabla')) {
-                $('#tabla').DataTable().destroy();
-            }
-        }, { once: true });
-    </script>
-@endpush
+        </script>
+    @endpush
 
 </div>
