@@ -281,9 +281,19 @@
                         <h3 class="text-lg font-bold text-red-700">Presupuesto de gastos</h3>
                         <div class="rounded-lg bg-red-700 px-5 py-3 text-white">
                             <p class="text-xs">TOTAL ESTIMADO</p>
-                            <p class="text-xl font-bold">${{ number_format($totalGastos, 0, ',', '.') }} COP</p>
+                            <p class="text-xl font-bold">${{ number_format($resumenGastos['total_mes'], 2, ',', '.') }} COP</p>
                         </div>
                     </div>
+                    <dl class="grid gap-3 sm:grid-cols-2">
+                        <div>
+                            <dt class="text-sm">Gastos estimados de las semanas</dt>
+                            <dd class="font-semibold">${{ number_format($resumenGastos['gastos_estimados'], 0, ',', '.') }} COP</dd>
+                        </div>
+                        <div>
+                            <dt class="text-sm">Viáticos asignados</dt>
+                            <dd class="font-semibold">${{ number_format($resumenGastos['viaticos_asignados'], 2, ',', '.') }} COP</dd>
+                        </div>
+                    </dl>
                     <div class="overflow-x-auto">
                         <table class="w-full text-sm">
                             <thead>

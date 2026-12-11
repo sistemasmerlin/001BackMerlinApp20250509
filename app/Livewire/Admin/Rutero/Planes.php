@@ -169,7 +169,7 @@ class Planes extends Component
         $gastos = $plan ? $this->gastosDelPlan((int) $plan->id) : collect();
         $resumenGastos = ResumenGastosRutero::calcular(
             (int) $gastos->sum('total'),
-            $plan->viaticos_asignados ?? null
+            $plan->valor_viaticos ?? null
         );
 
         return view('livewire.admin.rutero.planes', compact(
@@ -513,7 +513,10 @@ class Planes extends Component
                     fn(array $dia) => CarbonImmutable::parse($dia['fecha'])
                         ->startOfWeek(CarbonInterface::MONDAY)->toDateString()
                 ),
-                'totalMes' => $gastos->sum('total'),
+                'resumenGastos' => ResumenGastosRutero::calcular(
+                    (int) $gastos->sum('total'),
+                    $asesor->valor_viaticos
+                ),
             ];
         }, 3);
 
@@ -577,7 +580,7 @@ class Planes extends Component
                 'p.id',
                 'p.asesor_id',
                 'p.periodo',
-                'p.viaticos_asignados',
+                'u.valor_viaticos',
                 'p.estado',
                 'p.enviado_revision_at',
                 'p.aprobado_at',

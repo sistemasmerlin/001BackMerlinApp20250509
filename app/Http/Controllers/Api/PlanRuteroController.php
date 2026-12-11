@@ -41,16 +41,14 @@ class PlanRuteroController extends Controller
         $inicio = CarbonImmutable::createFromFormat('!Y-m', $mes, 'America/Bogota');
         $asesorId = $asesor->getKey();
         $periodo = $inicio->toDateString();
-        $viaticosAsignados = $asesor->valor_viaticos ?? 0;
 
-        return DB::transaction(function () use ($asesorId, $mes, $inicio, $periodo,$viaticosAsignados) {
+        return DB::transaction(function () use ($asesorId, $mes, $inicio, $periodo) {
             $ahora = now();
 
             DB::table('rutero_planes')->upsert([
                 [
                     'asesor_id' => $asesorId,
                     'periodo' => $periodo,
-                    'viaticos_asignados' => $viaticosAsignados,
                     'created_at' => $ahora,
                     'updated_at' => $ahora,
                 ],
@@ -528,7 +526,7 @@ public function guardarDia(Request $request, string $fecha): JsonResponse
 
         abort_if($plan === null, 404, 'Primero debe crear el mes en su rutero.');
 
-        return $this->respuestaGastos($plan);
+        return $this->respuestaGastos($plan, $request->user()->valor_viaticos);
     }
 
     public function guardarGastosSemana(
@@ -556,7 +554,7 @@ public function guardarDia(Request $request, string $fecha): JsonResponse
 
         $datos = $request->validate($reglas);
 
-        return DB::transaction(function () use ($planes, $inicio, $datos) {
+        return DB::transaction(function () use ($planes, $inicio, $datos, $request) {
             $plan = $planes->lockForUpdate()->first();
 
             abort_if($plan === null, 404, 'Primero debe crear el mes en su rutero.');
@@ -606,7 +604,7 @@ public function guardarDia(Request $request, string $fecha): JsonResponse
                 [...self::CAMPOS_GASTOS, 'updated_at']
             );
 
-            return $this->respuestaGastos($plan);
+            return $this->respuestaGastos($plan, $request->user()->valor_viaticos);
         }, 3);
     }
 
@@ -689,7 +687,7 @@ public function guardarDia(Request $request, string $fecha): JsonResponse
                 ),
                 'resumenGastos' => ResumenGastosRutero::calcular(
                     (int) $gastos->sum('total'),
-                    $plan->viaticos_asignados
+                    $request->user()->valor_viaticos
                 ),
             ];
         }, 3);
@@ -741,17 +739,17 @@ public function guardarDia(Request $request, string $fecha): JsonResponse
             });
     }
 
-    private function respuestaGastos(object $plan): JsonResponse
-{
-    $dias = $this->gastosDelPlan((int) $plan->id);
+    private function respuestaGastos(object $plan, ?string $valorViaticos): JsonResponse
+    {
+        $dias = $this->gastosDelPlan((int) $plan->id);
 
-    return response()->json([
-        'editable' => $this->planEditable($plan->estado),
-        'dias' => $dias,
-        'resumen' => ResumenGastosRutero::calcular(
-            (int) $dias->sum('total'),
-            $plan->viaticos_asignados
-        ),
-    ]);
-}
+        return response()->json([
+            'editable' => $this->planEditable($plan->estado),
+            'dias' => $dias,
+            'resumen' => ResumenGastosRutero::calcular(
+                (int) $dias->sum('total'),
+                $valorViaticos
+            ),
+        ]);
+    }
 }
