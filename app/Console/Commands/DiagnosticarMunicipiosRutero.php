@@ -12,15 +12,20 @@ use Illuminate\Support\Str;
 class DiagnosticarMunicipiosRutero extends Command
 {
     protected $signature = 'rutero:diagnosticar-municipios
-        {fecha : Fecha en Colombia (AAAA-MM-DD)}
+        {fecha : Fecha en Colombia (AAAA-MM-DD) o mes (AAAA-MM) con --mensual}
         {--asesor= : Código del asesor, incluidos los ceros iniciales}
-        {--cruzar : Compara los municipios identificados con el rutero de la fecha}';
+        {--cruzar : Compara los municipios identificados con el rutero de la fecha}
+        {--mensual : Cruza la programación del mes con toda actividad ubicada}';
 
     protected $description = 'Identifica municipios en las direcciones históricas de visitas, sin modificar datos';
 
     public function handle(): int
     {
         $fecha = (string) $this->argument('fecha');
+
+        if ($this->option('mensual')) {
+            return $this->coberturaMensual($fecha);
+        }
 
         if (Validator::make(['fecha' => $fecha], ['fecha' => 'required|date_format:Y-m-d'])->fails()) {
             $this->error('Ingrese una fecha válida en formato AAAA-MM-DD.');
@@ -206,6 +211,161 @@ class DiagnosticarMunicipiosRutero extends Command
         if ($resumen !== []) {
             $this->table(['Asesor', 'Estado del plan', 'Programados', 'Cubiertos', 'Cobertura identificada'], $resumen);
         }
+    }
+
+    private function coberturaMensual(string $mes): int
+    {
+        if (Validator::make(['mes' => $mes], ['mes' => 'required|date_format:Y-m'])->fails()) {
+            $this->error('Ingrese el mes en formato AAAA-MM.');
+
+            return self::INVALID;
+        }
+
+        $inicio = CarbonImmutable::parse($mes . '-01', 'America/Bogota')->startOfDay();
+        $hoy = CarbonImmutable::today('America/Bogota');
+        $fin = $inicio->addMonth();
+        $corte = $fin->lessThanOrEqualTo($hoy->addDay()) ? $fin : $hoy->addDay();
+
+        if ($inicio->greaterThanOrEqualTo($corte)) {
+            $this->warn('El mes seleccionado todavía no inicia.');
+
+            return self::SUCCESS;
+        }
+
+        $asesor = trim((string) $this->option('asesor'));
+        $zonaDatos = config('app.timezone');
+        $catalogo = $this->catalogoMunicipios();
+        $programacion = DB::table('rutero_planes as p')
+            ->join('users as u', 'u.id', '=', 'p.asesor_id')
+            ->leftJoin('rutero_dias as d', function ($join) use ($corte): void {
+                $join->on('d.plan_id', '=', 'p.id')
+                    ->where('d.fecha', '<', $corte->toDateString());
+            })
+            ->leftJoin('rutero_dia_ciudades as c', 'c.dia_id', '=', 'd.id')
+            ->where('p.periodo', $inicio->toDateString())
+            ->when($asesor !== '', fn ($query) => $query->where('u.codigo_asesor', $asesor))
+            ->get([
+                'p.id as plan_id', 'p.estado', 'u.codigo_asesor as asesor', 'd.fecha',
+                'c.id as ciudad_id', 'c.ciudad', 'c.departamento',
+                'c.codigo_departamento', 'c.codigo_ciudad',
+            ])
+            ->filter(fn ($fila) => trim((string) $fila->asesor) !== '')
+            ->groupBy(fn ($fila) => trim((string) $fila->asesor));
+
+        $actividad = [];
+        $pendientes = [];
+
+        ReporteVisita::query()
+            ->select(['id', 'created_at', 'vendedor', 'ciudad', 'latitud', 'longitud'])
+            ->where('created_at', '>=', $inicio->setTimezone($zonaDatos)->toDateTimeString())
+            ->where('created_at', '<', $corte->setTimezone($zonaDatos)->toDateTimeString())
+            ->when($asesor !== '', fn ($query) => $query->where('vendedor', $asesor))
+            ->chunkById(500, function ($reportes) use ($catalogo, &$actividad, &$pendientes): void {
+                foreach ($reportes as $reporte) {
+                    $codigo = trim((string) $reporte->vendedor);
+                    if ($codigo === '') {
+                        continue;
+                    }
+
+                    $municipio = (float) $reporte->latitud !== 0.0 && (float) $reporte->longitud !== 0.0
+                        ? $this->buscarMunicipio((string) $reporte->ciudad, $catalogo)
+                        : null;
+
+                    if ($municipio === null) {
+                        $pendientes[$codigo] = ($pendientes[$codigo] ?? 0) + 1;
+                        continue;
+                    }
+
+                    $fecha = $reporte->created_at->copy()->timezone('America/Bogota')->toDateString();
+                    $clave = $fecha . '|' . $municipio['departamento_id'] . '|' . $municipio['municipio_id'];
+
+                    $actividad[$codigo][$clave] ??= [
+                        'fecha' => $fecha,
+                        'municipio' => $municipio['municipio'],
+                        'departamento' => $municipio['departamento'],
+                        'registros' => 0,
+                    ];
+                    $actividad[$codigo][$clave]['registros']++;
+                }
+            });
+
+        $codigos = $programacion->keys()->merge(array_keys($actividad))->merge(array_keys($pendientes));
+        if ($asesor !== '') {
+            $codigos->push($asesor);
+        }
+
+        $resumen = [];
+        $detalle = [];
+
+        foreach ($codigos->unique()->sort(SORT_STRING) as $codigo) {
+            $filas = $programacion->get($codigo, collect());
+            $plan = $filas->first();
+            $ambiguo = $filas->pluck('plan_id')->unique()->count() > 1;
+            $registros = $actividad[$codigo] ?? [];
+            $programados = [];
+            $sinCodigo = [];
+
+            if (! $ambiguo) {
+                foreach ($filas->whereNotNull('ciudad_id') as $fila) {
+                    $dep = trim((string) $fila->codigo_departamento);
+                    $mun = trim((string) $fila->codigo_ciudad);
+                    if ($dep === '' || $mun === '') {
+                        $sinCodigo[] = $fila;
+                        continue;
+                    }
+                    $programados[$fila->fecha . '|' . $dep . '|' . $mun] = $fila;
+                }
+            }
+
+            $cubiertos = array_intersect_key($programados, $registros);
+            $total = count($programados) + count($sinCodigo);
+            $cobertura = $total > 0 && $sinCodigo === []
+                ? number_format(count($cubiertos) * 100 / $total, 1, ',', '.') . ' %'
+                : '—';
+
+            $estado = match (true) {
+                $ambiguo => 'Múltiples planes',
+                $plan === null => 'Sin plan',
+                default => $plan->estado,
+            };
+            $resumen[] = [$codigo, $estado, $ambiguo ? '—' : $total, $ambiguo ? '—' : count($cubiertos), $cobertura, $pendientes[$codigo] ?? 0];
+
+            foreach ($programados as $clave => $fila) {
+                $cantidad = $registros[$clave]['registros'] ?? 0;
+                $detalle[] = [
+                    $codigo, $fila->fecha, $fila->ciudad, $fila->departamento, $cantidad,
+                    $cantidad > 0 ? 'Cubierto' : 'Sin actividad identificada',
+                ];
+            }
+
+            foreach ($sinCodigo as $fila) {
+                $detalle[] = [$codigo, $fila->fecha, $fila->ciudad, $fila->departamento, '—', 'Programado sin códigos'];
+            }
+
+            foreach (array_diff_key($registros, $programados) as $grupo) {
+                $detalle[] = [
+                    $codigo, $grupo['fecha'], $grupo['municipio'], $grupo['departamento'],
+                    $grupo['registros'],
+                    match (true) {
+                        $ambiguo => 'Múltiples planes',
+                        $plan === null => 'Sin plan',
+                        $sinCodigo !== [] => 'Cruce por verificar',
+                        default => 'Actividad sin programación',
+                    },
+                ];
+            }
+        }
+
+        $this->info("Cobertura mensual {$mes} hasta {$corte->subDay()->toDateString()}");
+        $this->line('Cada municipio programado en una fecha cuenta una vez. Se incluyen todos los tipos de registro con municipio identificado.');
+        $this->table(['Asesor', 'Plan', 'Municipios-día programados', 'Cubiertos', 'Cobertura', 'Registros por verificar'], $resumen);
+
+        if ($asesor !== '' && $detalle !== []) {
+            usort($detalle, fn (array $a, array $b) => [$a[1], $a[2], $a[3]] <=> [$b[1], $b[2], $b[3]]);
+            $this->table(['Asesor', 'Fecha', 'Municipio', 'Departamento', 'Registros', 'Cruce'], $detalle);
+        }
+
+        return self::SUCCESS;
     }
 
     private function catalogoMunicipios(): array
