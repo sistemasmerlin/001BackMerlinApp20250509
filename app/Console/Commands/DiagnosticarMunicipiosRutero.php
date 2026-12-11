@@ -317,55 +317,136 @@ class DiagnosticarMunicipiosRutero extends Command
                 }
             }
 
-            $cubiertos = array_intersect_key($programados, $registros);
-            $total = count($programados) + count($sinCodigo);
-            $cobertura = $total > 0 && $sinCodigo === []
-                ? number_format(count($cubiertos) * 100 / $total, 1, ',', '.') . ' %'
-                : '—';
+            $enFecha = array_intersect_key($registros, $programados);
+            $restantes = array_diff_key($registros, $enFecha);
+            $otraFecha = $sinCodigo === [] ? $this->relacionarOtrasFechas(
+                array_diff_key($programados, $enFecha),
+                $restantes
+            ) : [];
 
+            foreach ($otraFecha as $ejecutada) {
+                unset($restantes[$ejecutada]);
+            }
+
+            $total = count($programados) + count($sinCodigo);
+            $ejecutados = count($enFecha) + count($otraFecha);
+            $mostrarCobertura = $total > 0 && $sinCodigo === [];
             $estado = match (true) {
                 $ambiguo => 'Múltiples planes',
                 $plan === null => 'Sin plan',
                 default => $plan->estado,
             };
-            $resumen[] = [$codigo, $estado, $ambiguo ? '—' : $total, $ambiguo ? '—' : count($cubiertos), $cobertura, $pendientes[$codigo] ?? 0];
 
+            $resumen[] = [
+                $codigo,
+                $estado,
+                $ambiguo ? '—' : $total,
+                count($enFecha),
+                count($otraFecha),
+                $mostrarCobertura ? number_format(count($enFecha) * 100 / $total, 1, ',', '.') . ' %' : '—',
+                $mostrarCobertura ? number_format($ejecutados * 100 / $total, 1, ',', '.') . ' %' : '—',
+                $pendientes[$codigo] ?? 0,
+            ];
+
+            $municipiosProgramados = [];
             foreach ($programados as $clave => $fila) {
-                $cantidad = $registros[$clave]['registros'] ?? 0;
+                $municipiosProgramados[substr($clave, 11)] = true;
+                $grupo = $enFecha[$clave] ?? $registros[$otraFecha[$clave] ?? ''] ?? null;
+                $fechaEjecutada = $grupo['fecha'] ?? null;
                 $detalle[] = [
-                    $codigo, $fila->fecha, $fila->ciudad, $fila->departamento, $cantidad,
-                    $cantidad > 0 ? 'Cubierto' : 'Sin actividad identificada',
+                    $codigo, $fila->fecha, $fechaEjecutada ?? '—', $fila->ciudad, $fila->departamento,
+                    $fechaEjecutada === null ? '—' : $this->diferenciaDias((string) $fila->fecha, $fechaEjecutada),
+                    $grupo['registros'] ?? 0,
+                    match (true) {
+                        isset($enFecha[$clave]) => 'Cumplido en fecha',
+                        isset($otraFecha[$clave]) => 'Ejecutado en otra fecha',
+                        default => 'Sin actividad identificada',
+                    },
                 ];
             }
 
             foreach ($sinCodigo as $fila) {
-                $detalle[] = [$codigo, $fila->fecha, $fila->ciudad, $fila->departamento, '—', 'Programado sin códigos'];
+                $detalle[] = [
+                    $codigo, $fila->fecha, '—', $fila->ciudad, $fila->departamento, '—', '—', 'Programado sin códigos',
+                ];
             }
 
-            foreach (array_diff_key($registros, $programados) as $grupo) {
+            foreach ($restantes as $clave => $grupo) {
                 $detalle[] = [
-                    $codigo, $grupo['fecha'], $grupo['municipio'], $grupo['departamento'],
-                    $grupo['registros'],
+                    $codigo, '—', $grupo['fecha'], $grupo['municipio'], $grupo['departamento'], '—', $grupo['registros'],
                     match (true) {
                         $ambiguo => 'Múltiples planes',
                         $plan === null => 'Sin plan',
                         $sinCodigo !== [] => 'Cruce por verificar',
-                        default => 'Actividad sin programación',
+                        isset($municipiosProgramados[substr($clave, 11)]) => 'Actividad adicional en municipio programado',
+                        default => 'Actividad en municipio sin programación',
                     },
                 ];
             }
         }
 
         $this->info("Cobertura mensual {$mes} hasta {$corte->subDay()->toDateString()}");
-        $this->line('Cada municipio programado en una fecha cuenta una vez. Se incluyen todos los tipos de registro con municipio identificado.');
-        $this->table(['Asesor', 'Plan', 'Municipios-día programados', 'Cubiertos', 'Cobertura', 'Registros por verificar'], $resumen);
+        $this->line('Primero se cruzan fechas exactas. Cada día con actividad puede cubrir una sola fecha programada del municipio.');
+        $this->table([
+            'Asesor', 'Plan', 'Programados', 'En fecha', 'Otra fecha',
+            'Cumplimiento en fecha', 'Ejecución mensual', 'Registros por verificar',
+        ], $resumen);
 
         if ($asesor !== '' && $detalle !== []) {
-            usort($detalle, fn (array $a, array $b) => [$a[1], $a[2], $a[3]] <=> [$b[1], $b[2], $b[3]]);
-            $this->table(['Asesor', 'Fecha', 'Municipio', 'Departamento', 'Registros', 'Cruce'], $detalle);
+            usort($detalle, fn (array $a, array $b) =>
+                [$a[1] === '—' ? $a[2] : $a[1], $a[3], $a[4]]
+                <=> [$b[1] === '—' ? $b[2] : $b[1], $b[3], $b[4]]
+            );
+            $this->table([
+                'Asesor', 'Programado', 'Ejecutado', 'Municipio', 'Departamento', 'Días', 'Registros', 'Cruce',
+            ], $detalle);
         }
 
         return self::SUCCESS;
+    }
+
+    /**
+     * @return array<string, string> Fecha programada por municipio => ejecución asignada.
+     */
+    private function relacionarOtrasFechas(array $programados, array $registros): array
+    {
+        $ejecutadosPorMunicipio = [];
+        foreach ($registros as $claveEjecutada => $grupo) {
+            $ejecutadosPorMunicipio[substr($claveEjecutada, 11)][$claveEjecutada] = $grupo['fecha'];
+        }
+
+        $candidatos = [];
+        foreach ($programados as $claveProgramada => $fila) {
+            $municipio = substr($claveProgramada, 11);
+            foreach ($ejecutadosPorMunicipio[$municipio] ?? [] as $claveEjecutada => $fecha) {
+                $candidatos[] = [
+                    abs($this->diferenciaDias((string) $fila->fecha, $fecha)),
+                    $claveProgramada,
+                    $claveEjecutada,
+                ];
+            }
+        }
+
+        // Priorizar menor distancia. En empate, primero la fecha programada y luego la ejecutada más antigua.
+        usort($candidatos, fn (array $a, array $b) => $a <=> $b);
+
+        $asignadas = [];
+        $usadas = [];
+        foreach ($candidatos as [, $programada, $ejecutada]) {
+            if (isset($asignadas[$programada]) || isset($usadas[$ejecutada])) {
+                continue;
+            }
+            $asignadas[$programada] = $ejecutada;
+            $usadas[$ejecutada] = true;
+        }
+
+        return $asignadas;
+    }
+
+    private function diferenciaDias(string $programada, string $ejecutada): int
+    {
+        return (int) CarbonImmutable::parse($programada, 'America/Bogota')
+            ->diffInDays(CarbonImmutable::parse($ejecutada, 'America/Bogota'), false);
     }
 
     private function catalogoMunicipios(): array
