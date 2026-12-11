@@ -1,21 +1,64 @@
 <!doctype html>
 <html lang="es">
+
 <head>
     <meta charset="utf-8">
     <title>Rutero comercial {{ $mes }}</title>
     <style>
-        @page { margin: 32px; }
-        body { font: 11px "DejaVu Sans", sans-serif; color: #222; }
-        h1 { font-size: 22px; margin: 0 0 6px; color: #a8000e; }
-        h2 { margin: 20px 0 8px; font-size: 15px; color: #a8000e; }
-        h3 { margin: 14px 0 5px; font-size: 12px; }
-        p { margin: 4px 0; }
-        table { width: 100%; border-collapse: collapse; margin: 6px 0 10px; }
-        th, td { border: 1px solid #eadcdd; padding: 6px; text-align: left; }
-        th { background: #fff0f1; }
-        .valor { text-align: right; white-space: nowrap; }
+        @page {
+            margin: 32px;
+        }
+
+        body {
+            font: 11px "DejaVu Sans", sans-serif;
+            color: #222;
+        }
+
+        h1 {
+            font-size: 22px;
+            margin: 0 0 6px;
+            color: #a8000e;
+        }
+
+        h2 {
+            margin: 20px 0 8px;
+            font-size: 15px;
+            color: #a8000e;
+        }
+
+        h3 {
+            margin: 14px 0 5px;
+            font-size: 12px;
+        }
+
+        p {
+            margin: 4px 0;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 6px 0 10px;
+        }
+
+        th,
+        td {
+            border: 1px solid #eadcdd;
+            padding: 6px;
+            text-align: left;
+        }
+
+        th {
+            background: #fff0f1;
+        }
+
+        .valor {
+            text-align: right;
+            white-space: nowrap;
+        }
     </style>
 </head>
+
 <body>
     <h1>Rutero comercial</h1>
     <p><strong>Asesor</strong> {{ $asesor->nombre_asesor ?: $asesor->name }} · {{ $asesor->codigo_asesor }}</p>
@@ -94,6 +137,17 @@
         <p>El plan no tiene gastos estimados con valor mayor a cero.</p>
     @endforelse
 
-    <p><strong>Total estimado del mes</strong> ${{ number_format($totalMes, 0, ',', '.') }} COP</p>
+    {{-- <p><strong>Total estimado del mes</strong> ${{ number_format($totalMes, 0, ',', '.') }} COP</p> --}}
+
+    <p>Gastos estimados de las semanas:
+        ${{ number_format($resumenGastos['gastos_estimados'], 0, ',', '.') }} COP
+    </p>
+    <p>Viáticos asignados:
+        ${{ number_format($resumenGastos['viaticos_asignados'], 2, ',', '.') }} COP
+    </p>
+    <p><strong>Total estimado del mes:
+            ${{ number_format($resumenGastos['total_mes'], 2, ',', '.') }} COP
+        </strong></p>
 </body>
+
 </html>

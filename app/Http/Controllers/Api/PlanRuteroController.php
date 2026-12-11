@@ -14,6 +14,7 @@ use Illuminate\Validation\ValidationException;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonInterface;
 use Symfony\Component\HttpFoundation\Response;
+use App\Support\ResumenGastosRutero;
 
 class PlanRuteroController extends Controller
 {
@@ -40,15 +41,16 @@ class PlanRuteroController extends Controller
         $inicio = CarbonImmutable::createFromFormat('!Y-m', $mes, 'America/Bogota');
         $asesorId = $asesor->getKey();
         $periodo = $inicio->toDateString();
+        $viaticosAsignados = $asesor->valor_viaticos ?? 0;
 
-        return DB::transaction(function () use ($asesorId, $mes, $inicio, $periodo) {
+        return DB::transaction(function () use ($asesorId, $mes, $inicio, $periodo,$viaticosAsignados) {
             $ahora = now();
 
             DB::table('rutero_planes')->upsert([
                 [
                     'asesor_id' => $asesorId,
                     'periodo' => $periodo,
-                    'estado' => 'borrador',
+                    'viaticos_asignados' => $viaticosAsignados,
                     'created_at' => $ahora,
                     'updated_at' => $ahora,
                 ],
@@ -526,10 +528,7 @@ public function guardarDia(Request $request, string $fecha): JsonResponse
 
         abort_if($plan === null, 404, 'Primero debe crear el mes en su rutero.');
 
-        return response()->json([
-            'editable' => $this->planEditable($plan->estado),
-            'dias' => $this->gastosDelPlan((int) $plan->id),
-        ]);
+        return $this->respuestaGastos($plan);
     }
 
     public function guardarGastosSemana(
@@ -607,10 +606,7 @@ public function guardarDia(Request $request, string $fecha): JsonResponse
                 [...self::CAMPOS_GASTOS, 'updated_at']
             );
 
-            return response()->json([
-                'editable' => true,
-                'dias' => $this->gastosDelPlan((int) $plan->id),
-            ]);
+            return $this->respuestaGastos($plan);
         }, 3);
     }
 
@@ -691,7 +687,10 @@ public function guardarDia(Request $request, string $fecha): JsonResponse
                         ->startOfWeek(CarbonInterface::MONDAY)
                         ->toDateString()
                 ),
-                'totalMes' => $gastos->sum('total'),
+                'resumenGastos' => ResumenGastosRutero::calcular(
+                    (int) $gastos->sum('total'),
+                    $plan->viaticos_asignados
+                ),
             ];
         }, 3);
 
@@ -741,4 +740,18 @@ public function guardarDia(Request $request, string $fecha): JsonResponse
                 return $dia;
             });
     }
+
+    private function respuestaGastos(object $plan): JsonResponse
+{
+    $dias = $this->gastosDelPlan((int) $plan->id);
+
+    return response()->json([
+        'editable' => $this->planEditable($plan->estado),
+        'dias' => $dias,
+        'resumen' => ResumenGastosRutero::calcular(
+            (int) $dias->sum('total'),
+            $plan->viaticos_asignados
+        ),
+    ]);
+}
 }

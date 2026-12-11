@@ -4,6 +4,7 @@ namespace App\Livewire\Admin\Rutero;
 
 use App\Http\Controllers\Api\PlanRuteroController;
 use App\Models\User;
+use App\Support\ResumenGastosRutero;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -159,18 +160,26 @@ class Planes extends Component
 
         $fechasDisponibles = $plan
             ? DB::table('rutero_dias')
-                ->where('plan_id', $plan->id)
-                ->where('habilitado', true)
-                ->orderBy('fecha')
-                ->pluck('fecha')
+            ->where('plan_id', $plan->id)
+            ->where('habilitado', true)
+            ->orderBy('fecha')
+            ->pluck('fecha')
             : collect();
 
         $gastos = $plan ? $this->gastosDelPlan((int) $plan->id) : collect();
-        $totalGastos = $gastos->sum('total');
+        $resumenGastos = ResumenGastosRutero::calcular(
+            (int) $gastos->sum('total'),
+            $plan->viaticos_asignados ?? null
+        );
 
         return view('livewire.admin.rutero.planes', compact(
-            'planes', 'plan', 'dias', 'codigosCiudades',
-            'fechasDisponibles', 'gastos', 'totalGastos'
+            'planes',
+            'plan',
+            'dias',
+            'codigosCiudades',
+            'fechasDisponibles',
+            'gastos',
+            'resumenGastos'
         ));
     }
 
@@ -275,7 +284,7 @@ class Planes extends Component
 
         return app(PlanRuteroController::class)
             ->puntosDelAsesor($codigo, $nit)
-            ->map(fn (object $fila): array => [
+            ->map(fn(object $fila): array => [
                 'nit' => trim((string) $fila->nit),
                 'razon_social' => trim((string) $fila->razon_social),
                 'id_sucursal' => trim((string) $fila->id_sucursal),
@@ -286,14 +295,18 @@ class Planes extends Component
                 'ciudad' => trim((string) $fila->ciudad),
                 'direccion' => trim((string) $fila->direccion),
             ])
-            ->filter(fn (array $punto) =>
+            ->filter(
+                fn(array $punto) =>
                 $punto['codigo_departamento'] !== '' && $punto['codigo_ciudad'] !== ''
-                && $punto['nit'] !== '' && $punto['id_sucursal'] !== ''
-                && $punto['punto_envio_id'] !== ''
+                    && $punto['nit'] !== '' && $punto['id_sucursal'] !== ''
+                    && $punto['punto_envio_id'] !== ''
             )
-            ->unique(fn (array $punto) => json_encode([
-                $punto['nit'], $punto['id_sucursal'], $punto['punto_envio_id'],
-                $punto['codigo_departamento'], $punto['codigo_ciudad'],
+            ->unique(fn(array $punto) => json_encode([
+                $punto['nit'],
+                $punto['id_sucursal'],
+                $punto['punto_envio_id'],
+                $punto['codigo_departamento'],
+                $punto['codigo_ciudad'],
             ]))
             ->values()
             ->all();
@@ -336,12 +349,13 @@ class Planes extends Component
         }
 
         $punto = collect($this->puntosCliente($plan, $seleccion['nit']))
-            ->first(fn (array $fila) =>
+            ->first(
+                fn(array $fila) =>
                 $fila['nit'] === $seleccion['nit']
-                && $fila['id_sucursal'] === $seleccion['id_sucursal']
-                && $fila['punto_envio_id'] === $seleccion['punto_envio_id']
-                && $fila['codigo_departamento'] === $seleccion['codigo_departamento']
-                && $fila['codigo_ciudad'] === $seleccion['codigo_ciudad']
+                    && $fila['id_sucursal'] === $seleccion['id_sucursal']
+                    && $fila['punto_envio_id'] === $seleccion['punto_envio_id']
+                    && $fila['codigo_departamento'] === $seleccion['codigo_departamento']
+                    && $fila['codigo_ciudad'] === $seleccion['codigo_ciudad']
             );
 
         if ($punto === null) {
@@ -385,7 +399,8 @@ class Planes extends Component
                 ->where('nit', $punto['nit'])
                 ->where('id_sucursal', $punto['id_sucursal'])
                 ->where('punto_envio_id', $punto['punto_envio_id'])
-                ->exists()) {
+                ->exists()
+            ) {
                 return false;
             }
 
@@ -399,7 +414,9 @@ class Planes extends Component
 
             if ($ciudadId === null) {
                 $ciudadId = DB::table('rutero_dia_ciudades')->insertGetId([
-                    ...$datosCiudad, 'dia_id' => $dia->id, 'created_at' => $ahora,
+                    ...$datosCiudad,
+                    'dia_id' => $dia->id,
+                    'created_at' => $ahora,
                 ]);
             } else {
                 (clone $consultaCiudad)->where('id', $ciudadId)->update($datosCiudad);
@@ -468,14 +485,21 @@ class Planes extends Component
                 ->orderBy('c.ciudad')
                 ->orderBy('p.razon_social')
                 ->get([
-                    'd.fecha', 'c.id as ciudad_id', 'c.ciudad', 'c.departamento',
-                    'p.id as parada_id', 'p.nit', 'p.razon_social',
-                    'p.id_sucursal', 'p.punto_envio_id', 'p.direccion',
+                    'd.fecha',
+                    'c.id as ciudad_id',
+                    'c.ciudad',
+                    'c.departamento',
+                    'p.id as parada_id',
+                    'p.nit',
+                    'p.razon_social',
+                    'p.id_sucursal',
+                    'p.punto_envio_id',
+                    'p.direccion',
                 ])
                 ->groupBy('fecha');
 
             $gastos = $this->gastosDelPlan((int) $plan->id)->filter(
-                fn (array $dia) => $dia['total'] > 0
+                fn(array $dia) => $dia['total'] > 0
             );
 
             return [
@@ -486,7 +510,7 @@ class Planes extends Component
                 'nombreAprobador' => $plan->aprobado_por
                     ? User::whereKey($plan->aprobado_por)->value('name') : null,
                 'gastosPorSemana' => $gastos->groupBy(
-                    fn (array $dia) => CarbonImmutable::parse($dia['fecha'])
+                    fn(array $dia) => CarbonImmutable::parse($dia['fecha'])
                         ->startOfWeek(CarbonInterface::MONDAY)->toDateString()
                 ),
                 'totalMes' => $gastos->sum('total'),
@@ -497,7 +521,9 @@ class Planes extends Component
         $nombre = 'rutero-' . $datos['mes'] . '-' . $datos['asesor']->id . '.pdf';
 
         return response()->streamDownload(
-            static function () use ($pdf): void { echo $pdf; },
+            static function () use ($pdf): void {
+                echo $pdf;
+            },
             $nombre,
             ['Content-Type' => 'application/pdf']
         );
@@ -551,6 +577,7 @@ class Planes extends Component
                 'p.id',
                 'p.asesor_id',
                 'p.periodo',
+                'p.viaticos_asignados',
                 'p.estado',
                 'p.enviado_revision_at',
                 'p.aprobado_at',
