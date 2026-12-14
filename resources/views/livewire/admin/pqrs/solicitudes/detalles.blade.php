@@ -757,6 +757,107 @@
                         <div class="mt-1 uppercase">{{ $pqrs->comentario_cierre ?? '—' }}</div>
                     </td>
                 </tr>
+
+                <tr>
+
+    <td colspan="3" class="px-5 py-4 align-top">
+
+        <div class="mb-3 text-sm font-bold uppercase">
+            📎 Archivos adjuntos del cierre
+        </div>
+
+        @php
+            $adjuntosCierre = $pqrs->adjuntos
+                ->where('origen', 'cierre');
+        @endphp
+
+        @forelse($adjuntosCierre as $adjunto)
+
+            <div class="mb-3 rounded-lg border
+                        border-zinc-200 bg-zinc-50 p-3">
+
+                <div class="mb-2 break-all text-sm
+                            font-semibold text-zinc-800">
+
+                    {{ $adjunto->original_name }}
+
+                </div>
+
+                <div class="mb-3 text-xs text-zinc-500">
+
+                    {{ number_format(
+                        $adjunto->size / 1024,
+                        2
+                    ) }} KB
+
+                    |
+
+                    {{ optional($adjunto->created_at)
+                        ->format('d/m/Y H:i') }}
+
+                </div>
+
+                @if(str_starts_with(
+                    (string) $adjunto->mime,
+                    'image/'
+                ))
+
+                    <a
+                        href="{{ asset('storage/' . $adjunto->path) }}"
+                        target="_blank"
+                        rel="noopener noreferrer">
+
+                        <img
+                            src="{{ asset('storage/' . $adjunto->path) }}"
+                            alt="{{ $adjunto->original_name }}"
+                            class="mb-3 h-32 w-32 rounded-lg
+                                   border border-zinc-200 object-cover">
+
+                    </a>
+
+                @endif
+
+                <div class="flex flex-wrap gap-2">
+
+                    <a
+                        href="{{ asset('storage/' . $adjunto->path) }}"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="inline-flex items-center rounded-lg
+                               bg-zinc-900 px-3 py-2 text-xs
+                               font-semibold text-white hover:bg-black">
+
+                        Ver archivo
+
+                    </a>
+
+                    <a
+                        href="{{ asset('storage/' . $adjunto->path) }}"
+                        download="{{ $adjunto->original_name }}"
+                        class="inline-flex items-center rounded-lg
+                               border border-zinc-300 bg-white
+                               px-3 py-2 text-xs font-semibold
+                               text-zinc-700 hover:bg-zinc-100">
+
+                        Descargar
+
+                    </a>
+
+                </div>
+
+            </div>
+
+        @empty
+
+            <div class="text-sm text-zinc-400">
+                No se adjuntaron archivos durante el cierre.
+            </div>
+
+        @endforelse
+
+    </td>
+
+</tr>
             </tbody>
         </table>
     </div>
@@ -871,7 +972,7 @@
     </div>
 @endif
 
-@if($showModalCerrar)
+{{-- @if($showModalCerrar)
     <div class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 px-4">
         <div class="w-full max-w-2xl rounded-2xl bg-white shadow-2xl">
             <div class="flex items-center justify-between border-b px-6 py-4">
@@ -951,8 +1052,288 @@
             </div>
         </div>
     </div>
-@endif
+@endif --}}
 
+
+@if($showModalCerrar)
+
+    <div class="fixed inset-0 z-50 flex items-center
+                justify-center bg-black/50 px-4">
+
+        <div class="w-full max-w-2xl rounded-2xl bg-white
+                    shadow-2xl max-h-[90vh] flex flex-col">
+
+            {{-- ENCABEZADO --}}
+            <div class="flex items-center justify-between
+                        border-b px-6 py-4">
+
+                <h2 class="text-xl font-bold">
+                    Cerrar PQRS #{{ $pqrs->id }}
+                </h2>
+
+                <button
+                    type="button"
+                    wire:click="cerrarModalCerrar"
+                    wire:loading.attr="disabled"
+                    wire:target="guardarCierre"
+                    class="text-zinc-500 hover:text-black">
+                    ✕
+                </button>
+
+            </div>
+
+            {{-- CONTENIDO --}}
+            <div class="space-y-5 px-6 py-5 overflow-y-auto">
+
+                <div>
+                    <label class="mb-2 block text-sm
+                                  font-semibold text-zinc-700">
+                        Tipo de acuerdo
+                    </label>
+
+                    <select
+                        wire:model.live="tipo_acuerdo"
+                        class="w-full rounded-lg border
+                               border-zinc-300 px-3 py-2">
+
+                        <option value="">Seleccione</option>
+                        <option value="nota">Nota</option>
+                        <option value="no_aplica">No aplica</option>
+
+                        <option value="atencion_comercial">
+                            Atención comercial
+                        </option>
+
+                    </select>
+
+                    @error('tipo_acuerdo')
+                        <div class="mt-1 text-xs text-red-600">
+                            {{ $message }}
+                        </div>
+                    @enderror
+                </div>
+
+                @if($tipo_acuerdo === 'nota')
+
+                    <div class="grid grid-cols-1 gap-4
+                                md:grid-cols-2">
+
+                        <div>
+                            <label class="mb-2 block text-sm
+                                          font-semibold text-zinc-700">
+                                Número de nota
+                            </label>
+
+                            <input
+                                type="text"
+                                wire:model="nota_acuerdo"
+                                class="w-full rounded-lg border
+                                       border-zinc-300 px-3 py-2">
+
+                            @error('nota_acuerdo')
+                                <div class="mt-1 text-xs text-red-600">
+                                    {{ $message }}
+                                </div>
+                            @enderror
+                        </div>
+
+                        <div>
+                            <label class="mb-2 block text-sm
+                                          font-semibold text-zinc-700">
+                                Valor
+                            </label>
+
+                            <input
+                                type="number"
+                                step="0.01"
+                                wire:model="valor_acuerdo"
+                                class="w-full rounded-lg border
+                                       border-zinc-300 px-3 py-2">
+
+                            @error('valor_acuerdo')
+                                <div class="mt-1 text-xs text-red-600">
+                                    {{ $message }}
+                                </div>
+                            @enderror
+                        </div>
+
+                    </div>
+
+                @endif
+
+                {{-- COMENTARIO --}}
+                <div>
+
+                    <label class="mb-2 block text-sm
+                                  font-semibold text-zinc-700">
+                        Comentario de cierre
+                    </label>
+
+                    <textarea
+                        wire:model="comentario_cierre"
+                        rows="4"
+                        class="w-full rounded-lg border
+                               border-zinc-300 px-3 py-2">
+                    </textarea>
+
+                    @error('comentario_cierre')
+                        <div class="mt-1 text-xs text-red-600">
+                            {{ $message }}
+                        </div>
+                    @enderror
+
+                </div>
+
+                {{-- ARCHIVOS ADJUNTOS --}}
+                <div class="rounded-xl border border-zinc-300
+                            bg-zinc-50 p-4 space-y-3">
+
+                    <div>
+                        <label class="block text-sm font-bold
+                                      text-zinc-800">
+                            📎 Archivos adjuntos del cierre
+                        </label>
+
+                        <p class="mt-1 text-xs text-zinc-500">
+                            Opcional. Adjunte los soportes
+                            relacionados con el cierre.
+                        </p>
+                    </div>
+
+                    <input
+                        type="file"
+                        wire:model="archivos_cierre"
+                        multiple
+                        accept=".jpg,.jpeg,.png,.webp,.pdf,.doc,.docx,.xls,.xlsx"
+                        class="block w-full rounded-lg border
+                               border-zinc-300 bg-white p-3 text-sm">
+
+                    <p class="text-xs text-zinc-500">
+                        Máximo 10 archivos de 10 MB cada uno.
+                    </p>
+
+                    <div
+                        wire:loading
+                        wire:target="archivos_cierre"
+                        class="text-sm font-semibold text-blue-600">
+
+                        Cargando archivos, por favor espere...
+
+                    </div>
+
+                    @error('archivos_cierre')
+                        <div class="text-xs text-red-600">
+                            {{ $message }}
+                        </div>
+                    @enderror
+
+                    @foreach($archivos_cierre as $index => $archivo)
+
+                        <div
+                            wire:key="archivo-cierre-{{ $index }}"
+                            class="flex items-center justify-between
+                                   gap-3 rounded-lg border
+                                   border-zinc-200 bg-white p-3">
+
+                            <div class="min-w-0">
+
+                                <div class="break-all text-sm
+                                            font-semibold text-zinc-800">
+
+                                    📄 {{ $archivo->getClientOriginalName() }}
+
+                                </div>
+
+                                <div class="text-xs text-zinc-500">
+
+                                    {{ number_format(
+                                        $archivo->getSize() / 1024,
+                                        2
+                                    ) }} KB
+
+                                </div>
+
+                                @error('archivos_cierre.' . $index)
+                                    <div class="text-xs text-red-600">
+                                        {{ $message }}
+                                    </div>
+                                @enderror
+
+                            </div>
+
+                            <button
+                                type="button"
+                                wire:click="quitarArchivoCierre({{ $index }})"
+                                wire:loading.attr="disabled"
+                                wire:target="archivos_cierre,guardarCierre"
+                                class="rounded-lg bg-red-100 px-3 py-2
+                                       text-xs font-semibold text-red-700
+                                       hover:bg-red-200">
+
+                                Quitar
+
+                            </button>
+
+                        </div>
+
+                    @endforeach
+
+                </div>
+
+            </div>
+
+            {{-- BOTONES --}}
+            <div class="flex items-center justify-end
+                        gap-3 border-t px-6 py-4">
+
+                <button
+                    type="button"
+                    wire:click="cerrarModalCerrar"
+                    wire:loading.attr="disabled"
+                    wire:target="guardarCierre"
+                    class="rounded-lg border border-zinc-300
+                           px-4 py-2 text-sm font-semibold
+                           text-zinc-700 hover:bg-zinc-100">
+
+                    Cancelar
+
+                </button>
+
+                <button
+                    type="button"
+                    wire:click="guardarCierre"
+                    wire:loading.attr="disabled"
+                    wire:target="archivos_cierre,guardarCierre"
+                    class="rounded-lg bg-emerald-700 px-5 py-3
+                           text-sm font-bold text-white
+                           hover:bg-emerald-800
+                           disabled:opacity-50">
+
+                    <span
+                        wire:loading.remove
+                        wire:target="guardarCierre">
+
+                        Guardar cierre
+
+                    </span>
+
+                    <span
+                        wire:loading
+                        wire:target="guardarCierre">
+
+                        Guardando...
+
+                    </span>
+
+                </button>
+
+            </div>
+
+        </div>
+
+    </div>
+
+@endif
 
 <section class="space-y-5 mt-8">
     <h1 class="text-3xl font-bold leading-tight">

@@ -7,9 +7,16 @@ use App\Models\PqrsComentario;
 use App\Models\PqrsProducto;
 use App\Models\Transportadora;
 use Livewire\Component;
+use Livewire\WithFileUploads;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
+
 
 class Detalles extends Component
 {
+    use WithFileUploads;
+
+    public array $archivos_cierre = [];
     public Pqrs $pqrs;
     public bool $showModalOrm = false;
     public $transportadoras = [];
@@ -598,70 +605,291 @@ public function puedeRevisarProducto(PqrsProducto $producto): bool
         return $this->pqrs->orm
             && strtolower((string)($this->pqrs->orm->estado ?? '')) === 'en_bodega';
     }
-    public function abrirModalCerrar(): void
-    {
-        if (!$this->puedeCerrarPqrs()) {
-            return;
-        }
+    // public function abrirModalCerrar(): void
+    // {
+    //     if (!$this->puedeCerrarPqrs()) {
+    //         return;
+    //     }
 
-        $this->tipo_acuerdo = $this->pqrs->tipo_acuerdo;
-        $this->nota_acuerdo = $this->pqrs->nota_acuerdo;
-        $this->valor_acuerdo = $this->pqrs->valor_acuerdo;
-        $this->comentario_cierre = $this->pqrs->comentario_cierre;
+    //     $this->tipo_acuerdo = $this->pqrs->tipo_acuerdo;
+    //     $this->nota_acuerdo = $this->pqrs->nota_acuerdo;
+    //     $this->valor_acuerdo = $this->pqrs->valor_acuerdo;
+    //     $this->comentario_cierre = $this->pqrs->comentario_cierre;
+
+    //     $this->resetValidation();
+    //     $this->showModalCerrar = true;
+    // }
+
+    // public function cerrarModalCerrar(): void
+    // {
+    //     $this->showModalCerrar = false;
+    // }
+
+
+    public function quitarArchivoCierre(int $index): void
+{
+    if (isset($this->archivos_cierre[$index])) {
+        unset($this->archivos_cierre[$index]);
+
+        $this->archivos_cierre = array_values(
+            $this->archivos_cierre
+        );
 
         $this->resetValidation();
-        $this->showModalCerrar = true;
+    }
+}
+
+public function cerrarModalCerrar(): void
+{
+    $this->showModalCerrar = false;
+
+    $this->reset('archivos_cierre');
+
+    $this->resetValidation();
+}
+
+    public function abrirModalCerrar(): void
+{
+    if (!$this->puedeCerrarPqrs()) {
+        return;
     }
 
-    public function cerrarModalCerrar(): void
-    {
-        $this->showModalCerrar = false;
+    $this->tipo_acuerdo = $this->pqrs->tipo_acuerdo;
+    $this->nota_acuerdo = $this->pqrs->nota_acuerdo;
+    $this->valor_acuerdo = $this->pqrs->valor_acuerdo;
+    $this->comentario_cierre = $this->pqrs->comentario_cierre;
+
+    $this->archivos_cierre = [];
+
+    $this->resetValidation();
+
+    $this->showModalCerrar = true;
+}
+
+
+public function guardarCierre(): void
+{
+    abort_unless(auth()->check(), 403);
+
+    $this->refrescar();
+
+    if (!$this->puedeCerrarPqrs()) {
+        return;
     }
 
-    public function guardarCierre(): void
-    {
-        if (!$this->puedeCerrarPqrs()) {
-            return;
-        }
+    $this->validate([
+        'tipo_acuerdo' => [
+            'required',
+            'in:nota,no_aplica,atencion_comercial'
+        ],
 
+        'comentario_cierre' => [
+            'required',
+            'string'
+        ],
+
+        'nota_acuerdo' => [
+            'nullable',
+            'string',
+            'max:100'
+        ],
+
+        'valor_acuerdo' => [
+            'nullable',
+            'numeric',
+            'min:0'
+        ],
+
+        'archivos_cierre' => [
+            'nullable',
+            'array',
+            'max:10'
+        ],
+
+        'archivos_cierre.*' => [
+            'required',
+            'file',
+            'mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx',
+            'max:10240'
+        ],
+
+    ], [
+        'tipo_acuerdo.required' =>
+            'Debes seleccionar el tipo de acuerdo.',
+
+        'comentario_cierre.required' =>
+            'Debes ingresar el comentario de cierre.',
+
+        'archivos_cierre.max' =>
+            'Puedes adjuntar máximo 10 archivos.',
+
+        'archivos_cierre.*.mimes' =>
+            'El formato del archivo no está permitido.',
+
+        'archivos_cierre.*.max' =>
+            'Cada archivo debe pesar máximo 10 MB.',
+    ]);
+
+    if ($this->tipo_acuerdo === 'nota') {
         $this->validate([
-            'tipo_acuerdo' => ['required', 'in:nota,no_aplica,atencion_comercial'],
-            'comentario_cierre' => ['required', 'string'],
-            'nota_acuerdo' => ['nullable', 'string', 'max:100'],
-            'valor_acuerdo' => ['nullable', 'numeric', 'min:0'],
+            'nota_acuerdo' => [
+                'required',
+                'string',
+                'max:100'
+            ],
+
+            'valor_acuerdo' => [
+                'required',
+                'numeric',
+                'min:0'
+            ],
         ], [
-            'tipo_acuerdo.required' => 'Debes seleccionar el tipo de acuerdo.',
-            'comentario_cierre.required' => 'Debes ingresar el comentario de cierre.',
+            'nota_acuerdo.required' =>
+                'El número de nota es obligatorio.',
+
+            'valor_acuerdo.required' =>
+                'El valor es obligatorio.',
         ]);
-
-        if ($this->tipo_acuerdo === 'nota') {
-            $this->validate([
-                'nota_acuerdo' => ['required', 'string', 'max:100'],
-                'valor_acuerdo' => ['required', 'numeric', 'min:0'],
-            ], [
-                'nota_acuerdo.required' => 'El número de nota es obligatorio.',
-                'valor_acuerdo.required' => 'El valor es obligatorio.',
-            ]);
-        }
-
-        if ($this->tipo_acuerdo !== 'nota') {
-            $this->nota_acuerdo = null;
-            $this->valor_acuerdo = null;
-        }
-
-        $this->pqrs->update([
-            'tipo_acuerdo' => $this->tipo_acuerdo,
-            'nota_acuerdo' => $this->nota_acuerdo,
-            'valor_acuerdo' => $this->valor_acuerdo ?: null,
-            'comentario_cierre' => $this->comentario_cierre,
-            'fecha_cierre' => now(),
-            'estado' => 'cerrado',
-            'cerrado_por' => auth()->id(),
-        ]);
-
-        $this->cerrarModalCerrar();
-        $this->refrescar();
     }
+
+    if ($this->tipo_acuerdo !== 'nota') {
+        $this->nota_acuerdo = null;
+        $this->valor_acuerdo = null;
+    }
+
+    $archivosGuardados = [];
+
+    try {
+
+        DB::transaction(function () use (&$archivosGuardados) {
+
+            $pqrs = Pqrs::query()
+                ->lockForUpdate()
+                ->findOrFail($this->pqrs->id);
+
+            if (in_array(
+                strtolower((string) $pqrs->estado),
+                ['cerrado', 'anulada']
+            )) {
+                throw new \RuntimeException(
+                    'La PQRS ya está cerrada o anulada.'
+                );
+            }
+
+            // Guardar archivos adjuntos del cierre.
+            foreach ($this->archivos_cierre as $archivo) {
+
+                $path = $archivo->store(
+                    'pqrs/' . $pqrs->id . '/cierre',
+                    'public'
+                );
+
+                if (!$path) {
+                    throw new \RuntimeException(
+                        'No fue posible almacenar el archivo.'
+                    );
+                }
+
+                $archivosGuardados[] = $path;
+
+                $pqrs->adjuntos()->create([
+                    'origen' => 'cierre',
+
+                    'original_name' =>
+                        $archivo->getClientOriginalName(),
+
+                    'mime' => $archivo->getMimeType(),
+
+                    'size' => $archivo->getSize(),
+
+                    'path' => $path,
+                ]);
+            }
+
+            // Guardar información del cierre.
+            $pqrs->update([
+                'tipo_acuerdo' => $this->tipo_acuerdo,
+                'nota_acuerdo' => $this->nota_acuerdo,
+                'valor_acuerdo' => $this->valor_acuerdo,
+                'comentario_cierre' => $this->comentario_cierre,
+                'fecha_cierre' => now(),
+                'estado' => 'cerrado',
+                'cerrado_por' => auth()->id(),
+            ]);
+
+        });
+
+    } catch (\Throwable $e) {
+
+        // Eliminar archivos si la transacción falla.
+        foreach ($archivosGuardados as $path) {
+            Storage::disk('public')->delete($path);
+        }
+
+        report($e);
+
+        $this->addError(
+            'archivos_cierre',
+            'No fue posible guardar el cierre de la PQRS.'
+        );
+
+        return;
+    }
+
+    $this->cerrarModalCerrar();
+
+    $this->refrescar();
+
+    session()->flash(
+        'success',
+        'PQRS cerrada correctamente.'
+    );
+}
+
+    // public function guardarCierre(): void
+    // {
+    //     if (!$this->puedeCerrarPqrs()) {
+    //         return;
+    //     }
+
+    //     $this->validate([
+    //         'tipo_acuerdo' => ['required', 'in:nota,no_aplica,atencion_comercial'],
+    //         'comentario_cierre' => ['required', 'string'],
+    //         'nota_acuerdo' => ['nullable', 'string', 'max:100'],
+    //         'valor_acuerdo' => ['nullable', 'numeric', 'min:0'],
+    //     ], [
+    //         'tipo_acuerdo.required' => 'Debes seleccionar el tipo de acuerdo.',
+    //         'comentario_cierre.required' => 'Debes ingresar el comentario de cierre.',
+    //     ]);
+
+    //     if ($this->tipo_acuerdo === 'nota') {
+    //         $this->validate([
+    //             'nota_acuerdo' => ['required', 'string', 'max:100'],
+    //             'valor_acuerdo' => ['required', 'numeric', 'min:0'],
+    //         ], [
+    //             'nota_acuerdo.required' => 'El número de nota es obligatorio.',
+    //             'valor_acuerdo.required' => 'El valor es obligatorio.',
+    //         ]);
+    //     }
+
+    //     if ($this->tipo_acuerdo !== 'nota') {
+    //         $this->nota_acuerdo = null;
+    //         $this->valor_acuerdo = null;
+    //     }
+
+    //     $this->pqrs->update([
+    //         'tipo_acuerdo' => $this->tipo_acuerdo,
+    //         'nota_acuerdo' => $this->nota_acuerdo,
+    //         'valor_acuerdo' => $this->valor_acuerdo ?: null,
+    //         'comentario_cierre' => $this->comentario_cierre,
+    //         'fecha_cierre' => now(),
+    //         'estado' => 'cerrado',
+    //         'cerrado_por' => auth()->id(),
+    //     ]);
+
+    //     $this->cerrarModalCerrar();
+    //     $this->refrescar();
+    // }
 
     public function validacionCierrePqrs(): array
     {
