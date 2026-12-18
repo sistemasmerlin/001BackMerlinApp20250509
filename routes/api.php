@@ -23,6 +23,7 @@ use App\Http\Controllers\Api\ListaPreciosController;
 use App\Http\Controllers\Api\ProductosEmpaquesController;
 use App\Http\Controllers\Api\CalendarioRuteroController;
 use App\Http\Controllers\Api\PlanRuteroController;
+use App\Http\Controllers\Api\ListaPreciosPdfController;
 
 Route::post('/login', [AuthController::class, 'login']);
 
@@ -201,4 +202,15 @@ Route::middleware('auth:sanctum')->prefix('rutero')->group(function () {
 
     Route::post('/planes/{mes}/enviar-revision', [PlanRuteroController::class, 'enviarRevision'])
         ->where('mes', $formatoMes);
+
+
+        Route::middleware('auth:sanctum')->group(function () {
+    Route::get('/listas-precios-pdf', [
+        ListasPreciosPdfController::class, 'index',
+    ]);
+    Route::get('/listas-precios-pdf/{id}/descargar', [
+        ListasPreciosPdfController::class, 'descargar',
+    ])->where('id', '[a-f0-9]{64}');
+});
+
 });

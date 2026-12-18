@@ -35,6 +35,12 @@ Schedule::command('listas-precios:renovar')
 |
 */
 
+Schedule::command('listas-precios:renovar-pdf')
+    ->timezone('America/Bogota')
+    ->cron('0 8,10,12,14,16 * * *')
+    ->withoutOverlapping();
+
+
 Schedule::command('meli:sincronizar-reporte')
     ->timezone('America/Bogota')
     ->cron('0 6-22 * * *')

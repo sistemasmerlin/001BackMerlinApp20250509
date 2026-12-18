@@ -6,7 +6,7 @@ use App\Models\InventarioErp;
 use App\Models\InventarioSincronizacion;
 use App\Models\MeliPublicacion;
 use App\Models\SincronizacionCorrida;
-use App\Services\Erp\ClienteErp;
+use App\Services\Erp\InventarioSqlServer;
 use App\Services\MercadoLibre\Api\Publicaciones;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -16,13 +16,13 @@ use Throwable;
 // Mercado Libre.
 //
 // Reglas acordadas con el equipo:
-//   · El ERP manda. Lo que diga su API es lo que queda en MELI, sin topes.
+//   · El ERP manda. Lo que diga su consulta SQL es lo que queda en MELI, sin topes.
 //   · Solo se escribe donde hay diferencia.
 //   · Una escritura por BOLSILLO (user_product): las publicaciones sincronizadas entre
 //     sí las propaga Mercado Libre, los bolsillos distintos no se hablan.
 //   · Full nunca se toca: su stock lo gestiona MELI en su bodega.
 //   · Una referencia del ERP que no está publicada se ignora; no se crea nada.
-//   · Una publicación cuyo SKU no viene en el API se deja como está, pero se cuenta.
+//   · Una publicación cuyo SKU no viene en la consulta se deja como está, pero se cuenta.
 //
 // La comparación se hace contra el catálogo local, no contra MELI en vivo: la corrida
 // refresca el catálogo justo antes (lo hace el comando), y así son ~50 llamadas en vez
@@ -30,13 +30,14 @@ use Throwable;
 class SincronizadorDiario
 {
    
-    public const ESCRIBIR_EN_MELI = true;
+    public const ESCRIBIR_EN_MELI = false;
 
    
-    public const ESCRIBIR_PRECIO_EN_MELI = true;
+    // Desactivado: por ahora solo se actualizan unidades en Mercado Libre.
+    public const ESCRIBIR_PRECIO_EN_MELI = false;
 
     public function __construct(
-        private readonly ClienteErp $erp,
+        private readonly InventarioSqlServer $erp,
         private readonly Publicaciones $meli,
     ) {}
 
@@ -63,7 +64,7 @@ class SincronizadorDiario
             'entorno' => $this->meli->entorno(),
         ]);
 
-        // PASO 1.1 · Merlin Admin: pide el inventario completo (GET /api/productos-tienda).
+        // PASO 1.1 · Lee el inventario usando la conexión sqlsrv existente.
         try {
             $productos = $this->erp->inventario();
         } catch (Throwable $e) {
@@ -139,7 +140,7 @@ class SincronizadorDiario
             }
         }
 
-        // Publicaciones vivas en MELI cuyo SKU no aparece en el API del ERP. No se tocan;
+        // Publicaciones vivas en MELI cuyo SKU no aparece en la consulta del ERP. No se tocan;
         // se cuentan para que ecommerce decida si darlas de alta en el ERP o despublicarlas.
         $sinReferenciaEnErp = $publicaciones['sincronizables']->keys()
             ->diff($referenciasDelErp)
@@ -179,7 +180,7 @@ class SincronizadorDiario
     }
 
     /**
-     * Deja en la tabla local la última respuesta del ERP.
+     * Deja en la tabla local la última lectura del ERP.
      *
      * PASO 1.4 · Merlin Admin: copia a inventario_erp para las vistas y el historial. La
      * comparación (PASO 3) NO lee esta tabla: usa $productos, que sigue en memoria.

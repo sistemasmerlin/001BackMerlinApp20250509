@@ -2,61 +2,38 @@
 
 namespace App\Services\Inventario;
 
-// cambio --- 13/10/2026: la regla del precio que va a Mercado Libre, en un solo sitio.
-
 class PrecioMeli
 {
     /**
-     * ┌───────────────────────────────────────────────────────────────────────┐
-     * │  MARCAS QUE SÍ RECIBEN PRECIO                                         │
-     * │                                                                       │
-     * │  Para agregar o quitar una marca: una línea de esta lista.            │
-     * │  Tiene que ser IGUAL al valor del ERP (no "contiene"): con            │
-     * │  "contiene", poner WDT arrastraría también WDT-HAK-Forerunner.        │
-     * │  Mayúsculas y minúsculas dan lo mismo.                                │
-     * │                                                                       │
-     * │  Valores que mandaba el ERP el 13/10/2026:                            │
-     * │      llantas  → Rinova Tires, CST, Pirelli, WDT-HAK-Forerunner,       │
-     * │                 WDT, WORCRAFT                                         │
-     * │      baterías → RINOVA BATTERY                                        │
-     * │                                                                       │
-     * │  Vacía = ninguna referencia entra en precio.                          │
-     * └───────────────────────────────────────────────────────────────────────┘
+     * Marcas exactas: se conservan los nombres antiguos y se agregan sus nombres
+     * en el criterio 003 de la consulta SQL. Solo afectan cálculo y reporte;
+     * la escritura de precios está desactivada en SincronizadorDiario.
      *
      * @var list<string>
      */
     public const MARCAS_CON_PRECIO = [
-  
         'Rinova Tires',
         'CST',
+        'CST TIRES',
         'Pirelli',
+        'PIRELLI RADIAL',
         'WDT-HAK-Forerunner',
+        'HAKUBA - ARMOR - WDT',
+        'FORERUNNER',
         'WDT',
         'WORCRAFT',
+        'WORCRAFT - RINOVA ATV',
         'RINOVA BATTERY',
+        'BATERIAS RINOVA',
     ];
 
-    /**
-     * Porcentaje que se le suma a precio_mas_iva. Es 33 exacto y no 33,006: con 33 las 322
-     * publicaciones que ya seguían la regla coinciden al peso; con 33,006 no coincide
-     * ninguna y la primera corrida las reescribiría todas por $2 a $49.
-     */
-    public const PORCENTAJE = 33;
+    public const PORCENTAJE = 23;
 
-    /**
-     * Nombre del atributo del ERP que trae la marca. Las llantas lo mandan como "MARCA"
-     * (código marca_llantas) y las baterías como "Marca" (código Marca): se busca por
-     * nombre y sin distinguir mayúsculas para que entren las dos con una sola regla.
-     * Ningún otro producto trae un atributo con ese nombre, y eso es lo que deja fuera a
-     * iluminación y repuestos aunque alguien agregue su marca a la lista por error.
-     */
+    public const IVA_PORCENTAJE = 19;
+
     private const ATRIBUTO_DE_MARCA = 'MARCA';
 
-    /**
-     * Valor del atributo MARCA de un producto del ERP, o null si no lo trae.
-     *
-     * @param  array<int, array<string, mixed>>|null  $atributos  El arreglo 'atributos' tal como llega
-     */
+    /** Se conserva por compatibilidad con otros consumidores del cliente API anterior. */
     public static function marcaDe(?array $atributos): ?string
     {
         foreach ($atributos ?? [] as $atributo) {
@@ -70,16 +47,9 @@ class PrecioMeli
         return null;
     }
 
-    /**
-     * ¿Esta marca está en la lista de las que reciben precio?
-     */
     public static function aplicaA(?string $marca): bool
     {
-        if ($marca === null) {
-            return false;
-        }
-
-        return in_array(
+        return $marca !== null && in_array(
             self::normalizar($marca),
             array_map(self::normalizar(...), self::MARCAS_CON_PRECIO),
             true
@@ -87,21 +57,39 @@ class PrecioMeli
     }
 
     /**
-     * El precio para Mercado Libre: REDONDEAR(precio_mas_iva × 1,33; 0).
-     *
-     * Devuelve null con un precio vacío o en 0: nunca se manda $0 a MELI. El ERP entrega
-     * $0 en algunas referencias sin disponible (24 el 13/10/2026) y calcular sobre eso
-     * dejaría la publicación gratis.
+     * Compatible con los controladores existentes: recibe precio_mas_iva (ya tiene 19 %).
+     * Solo agrega el 23 %. Nunca vuelve a aplicar el IVA.
+     * Equivale a precio_1 × 1,23 × 1,19, redondeado al peso.
      */
     public static function calcular(float|int|string|null $precioMasIva): ?int
     {
-        $precio = (float) $precioMasIva;
+        return self::redondearPrecio($precioMasIva, 1 + self::PORCENTAJE / 100);
+    }
 
-        if ($precio <= 0) {
+    /** Alternativa para quien tiene precio_1 SIN IVA. No usar sobre precio_mas_iva. */
+    public static function calcularDesdePrecioBase(float|int|string|null $precioBase): ?int
+    {
+        return self::redondearPrecio(
+            $precioBase,
+            (1 + self::PORCENTAJE / 100) * (1 + self::IVA_PORCENTAJE / 100)
+        );
+    }
+
+    private static function redondearPrecio(float|int|string|null $valor, float $factor): ?int
+    {
+        if ($valor === null || ! is_numeric($valor)) {
             return null;
         }
 
-        return (int) round($precio * (100 + self::PORCENTAJE) / 100);
+        $precio = (float) $valor * $factor;
+
+        if (! is_finite($precio) || $precio <= 0 || $precio >= PHP_INT_MAX) {
+            return null;
+        }
+
+        $redondeado = (int) round($precio, 0, PHP_ROUND_HALF_UP);
+
+        return $redondeado > 0 ? $redondeado : null;
     }
 
     private static function normalizar(?string $texto): string

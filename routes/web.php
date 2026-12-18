@@ -364,5 +364,8 @@ Route::get(
 )
     ->middleware('auth')
     ->name('admin.listas-precios.pdf-marca');
-    
+
+
+
+
 require __DIR__ . '/auth.php';
