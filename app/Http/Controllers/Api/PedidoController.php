@@ -201,8 +201,8 @@ class PedidoController extends Controller
     public function guardar(Request $request)
     {
         $data = $request->validate([
-            'cliente.nit' => 'required|string', 
-            'cliente.facturas_vencidas' => 'required|string', 
+            'cliente.nit' => 'required|string',
+            'cliente.facturas_vencidas' => 'required|string',
             'cliente.razon_social' => 'required|string',
             'cliente.tercero_id' => 'required|numeric',
             'cliente.email' => 'nullable|email',
@@ -215,6 +215,16 @@ class PedidoController extends Controller
             'ubicacion_envio' => 'required|array',
             'creadoPor.nombre' => 'required|string',
             'creadoPor.codigo' => 'required|string',
+
+            // Opcional: el pedido puede enviarse sin este registro.
+            'flete_empaque' => 'sometimes|nullable|array',
+            'flete_empaque.ciudad' => 'required_with:flete_empaque|string|max:255',
+            'flete_empaque.departamento' => 'required_with:flete_empaque|string|max:255',
+            'flete_empaque.valor_minimo' => 'required_with:flete_empaque|numeric|min:0',
+            'flete_empaque.cajas' => 'required_with:flete_empaque|integer|min:0',
+            'flete_empaque.lios' => 'required_with:flete_empaque|integer|min:0',
+            'flete_empaque.aplica_ayuda_flete' => 'required_with:flete_empaque|boolean',
+            'flete_empaque.porcentaje_cobrado' => 'required_with:flete_empaque|numeric|between:0,100',
         ]);
 
         $validacion_dias_pago = DB::connection('sqlsrv')->select("
@@ -266,7 +276,7 @@ class PedidoController extends Controller
                 ];
             }
         }
-                        
+
 
         $referenciasValidar = collect($request->productos)->pluck('referencia')->unique()->toArray();
         $referenciasSql = "'" . implode("','", array_map('addslashes', $referenciasValidar)) . "'";
@@ -352,9 +362,43 @@ class PedidoController extends Controller
                 'fecha_pedido' => now(),
             ]);
 
+
+                if (!empty($data['flete_empaque'])) {
+                    $datos = $data['flete_empaque'];
+
+                $aplicaAyuda = (bool) $datos['aplica_ayuda_flete'];
+
+                $porcentaje = $aplicaAyuda
+                    ? (float) $datos['porcentaje_cobrado']
+                    : 100;
+
+                $cantidad = (int) $datos['cajas'] + (int) $datos['lios'];
+
+                $sinAyuda = round(
+                    (float) $datos['valor_minimo'] * $cantidad,
+                    2
+                );
+
+                $conAyuda = $aplicaAyuda
+                    ? round($sinAyuda * $porcentaje / 100, 2)
+                    : $sinAyuda;
+
+                $pedido->fleteEmpaque()->create([
+                    'ciudad' => $datos['ciudad'],
+                    'departamento' => $datos['departamento'],
+                    'valor_minimo' => $datos['valor_minimo'],
+                    'cajas' => $datos['cajas'],
+                    'lios' => $datos['lios'],
+                    'aplica_ayuda_flete' => $aplicaAyuda,
+                    'porcentaje_cobrado' => $porcentaje,
+                    'valor_con_ayuda' => $conAyuda,
+                    'valor_sin_ayuda' => $sinAyuda,
+                ]);
+            }
+
             $ciudad = $this->obtenerCiudadGoogle($request->ubicacion_envio['lat'], $request->ubicacion_envio['lng']);
 
-                        // Crear el reporte
+            // Crear el reporte
             $reporte = ReporteVisita::create([
                 'nit' => $request->cliente['nit'],
                 'razon_social' => $request->cliente['razon_social'],
@@ -366,7 +410,7 @@ class PedidoController extends Controller
                 'notas' => 'Desde enviar pedido',
             ]);
 
-            
+
             $motivoVentaId = MotivosVisita::where('motivo', 'Venta')->value('id');
 
             $reporte->motivos()->attach([$motivoVentaId]);
@@ -417,10 +461,10 @@ class PedidoController extends Controller
             }
 
             $pedidoXml = new PedidoXml();
-            
+
             //return $resultadoXml = $pedidoXml->generarXml($pedido);
             $resultadoXml = $pedidoXml->generarXml($pedido);
- 
+
             if ($resultadoXml['status'] !== 'success') {
 
                 $xmlResponse = $resultadoXml['xmlResult']->ImportarXMLResult->any;
@@ -564,7 +608,7 @@ class PedidoController extends Controller
 
             DB::commit();
 
-            
+
             try {
                 // correos
                 $correos = array_map('trim', explode(',', $pedido->correo_cliente));
@@ -583,7 +627,6 @@ class PedidoController extends Controller
                     'mensaje' => 'Se ha enviado el pedido, se ha creado en SIESA ' . $prefijo_siesa . '-' . $consecutivo_siesa . ' - No se ha enviado los correos.'
                 ], 200);
             }
-
         } catch (\Exception $e) {
             DB::rollBack();
             return response()->json([
@@ -605,9 +648,20 @@ class PedidoController extends Controller
             'productos.*.marca' => 'required|string',
             'productos.*.cantidad' => 'required|numeric|min:1',
             'totales' => 'required|array',
-            'creadoPor.nombre' => 'required|string',
-            'creadoPor.codigo' => 'required|string',
-        ]);
+'creadoPor.nombre' => 'required|string',
+'creadoPor.codigo' => 'required|string',
+
+// Opcional: el pedido puede enviarse sin este registro.
+'flete_empaque' => 'sometimes|nullable|array',
+'flete_empaque.ciudad' => 'required_with:flete_empaque|string|max:255',
+'flete_empaque.departamento' => 'required_with:flete_empaque|string|max:255',
+'flete_empaque.valor_minimo' => 'required_with:flete_empaque|numeric|min:0',
+'flete_empaque.cajas' => 'required_with:flete_empaque|integer|min:0',
+'flete_empaque.lios' => 'required_with:flete_empaque|integer|min:0',
+'flete_empaque.aplica_ayuda_flete' => 'required_with:flete_empaque|boolean',
+'flete_empaque.porcentaje_cobrado' => 'required_with:flete_empaque|numeric|between:0,100',
+]);
+    
 
 
         $referenciasValidar = collect($request->productos)->pluck('referencia')->unique()->toArray();
@@ -704,7 +758,7 @@ class PedidoController extends Controller
                 ];
             }
         }
-            
+
 
         $orden_compra = date('ymdHis');
         $notasOriginal = $request['notas'] ?? '';
@@ -762,6 +816,41 @@ class PedidoController extends Controller
                 'condicion_pago' => $request->sucursal['cond_pago'] ?? '',
                 'fecha_pedido' => now(),
             ]);
+
+            // Registro opcional del cálculo de flete por empaque.
+            if (!empty($data['flete_empaque'])) {
+                $datos = $data['flete_empaque'];
+
+                $aplicaAyuda = (bool) $datos['aplica_ayuda_flete'];
+
+                $porcentaje = $aplicaAyuda
+                    ? (float) $datos['porcentaje_cobrado']
+                    : 100;
+
+                $cantidad = (int) $datos['cajas']
+                    + (int) $datos['lios'];
+
+                $sinAyuda = round(
+                    (float) $datos['valor_minimo'] * $cantidad,
+                    2
+                );
+
+                $conAyuda = $aplicaAyuda
+                    ? round($sinAyuda * $porcentaje / 100, 2)
+                    : $sinAyuda;
+
+                $pedido->fleteEmpaque()->create([
+                    'ciudad' => $datos['ciudad'],
+                    'departamento' => $datos['departamento'],
+                    'valor_minimo' => $datos['valor_minimo'],
+                    'cajas' => $datos['cajas'],
+                    'lios' => $datos['lios'],
+                    'aplica_ayuda_flete' => $aplicaAyuda,
+                    'porcentaje_cobrado' => $porcentaje,
+                    'valor_con_ayuda' => $conAyuda,
+                    'valor_sin_ayuda' => $sinAyuda,
+                ]);
+            }
 
             foreach ($request->productos as $producto) {
                 DetallePedido::create([
@@ -863,11 +952,11 @@ class PedidoController extends Controller
     }
     public function pedidosEspeciales($codigo_asesor)
     {
-        $pedidos = Pedido::where('prefijo','=','PES')
-        ->where('codigo_asesor','=',$codigo_asesor)
-        ->with('direccionEnvio')
-        ->orderBy('id','desc')
-        ->get();
+        $pedidos = Pedido::where('prefijo', '=', 'PES')
+            ->where('codigo_asesor', '=', $codigo_asesor)
+            ->with('direccionEnvio')
+            ->orderBy('id', 'desc')
+            ->get();
 
         return response()->json([
             'pedidos' => $pedidos,
@@ -878,8 +967,8 @@ class PedidoController extends Controller
     }
     public function detallePedidoEspecial($id_pedido)
     {
-        $detalle = DetallePedido::where('pedido_id','=',$id_pedido)->get();
-        $pedido = Pedido::where('id','=',$id_pedido)->first();
+        $detalle = DetallePedido::where('pedido_id', '=', $id_pedido)->get();
+        $pedido = Pedido::where('id', '=', $id_pedido)->first();
 
         return response()->json([
             'detalle' => $detalle,
@@ -906,5 +995,4 @@ class PedidoController extends Controller
 
         return 'Desconocida';
     }
-
 }

@@ -24,6 +24,11 @@ class Pedido extends Model
     {
         return $this->hasOne(Backorder::class);
     }
+
+    public function fleteEmpaque()
+{
+    return $this->hasOne(PedidoFleteEmpaque::class);
+}
 }
 
 
