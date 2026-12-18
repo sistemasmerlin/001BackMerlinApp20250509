@@ -346,4 +346,14 @@ Route::get('/admin/rutero/seguimiento', \App\Livewire\Admin\Rutero\Seguimiento::
     ->middleware('auth')
     ->name('rutero.seguimiento');
 
+Route::get(
+    '/admin/fletes-empaques',
+    \App\Livewire\Admin\FletesEmpaques\Index::class
+)->middleware([
+    'auth',
+    'can:Logistica',
+    'can:Administrar fletes',
+])->name('admin.fletes-empaques.index');
+
+
 require __DIR__ . '/auth.php';
