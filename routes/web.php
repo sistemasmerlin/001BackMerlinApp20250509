@@ -355,5 +355,14 @@ Route::get(
     'can:Administrar fletes',
 ])->name('admin.fletes-empaques.index');
 
-
+Route::get(
+    '/admin/listas-precios/pdf-marca',
+    [
+        \App\Http\Controllers\Admin\ListaPreciosPdfController::class,
+        'descargar',
+    ]
+)
+    ->middleware('auth')
+    ->name('admin.listas-precios.pdf-marca');
+    
 require __DIR__ . '/auth.php';

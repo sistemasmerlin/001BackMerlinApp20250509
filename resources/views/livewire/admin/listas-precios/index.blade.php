@@ -100,6 +100,100 @@
     </div>
 @endif
 
+<section
+    class="max-w-2xl space-y-4 rounded-xl border border-zinc-200
+           bg-white p-6 shadow-sm dark:border-zinc-800
+           dark:bg-zinc-950"
+>
+    <div>
+        <h2 class="text-lg font-semibold text-zinc-900 dark:text-white">
+            PDF por marca
+        </h2>
+
+        <p class="mt-1 text-sm text-zinc-500 dark:text-zinc-400">
+            Imagen, referencia, descripción y precio con IVA incluido.
+        </p>
+    </div>
+
+    <form
+        method="GET"
+        action="{{ route('admin.listas-precios.pdf-marca') }}"
+        class="space-y-4"
+    >
+        <div>
+            <label
+                for="pdf-lista"
+                class="mb-2 block text-sm font-medium
+                       text-zinc-700 dark:text-zinc-200"
+            >
+                Lista de precios
+            </label>
+
+            <select
+                id="pdf-lista"
+                name="lista"
+                required
+                class="w-full rounded-lg border border-zinc-300
+                       bg-white px-3 py-2 text-sm text-zinc-900
+                       dark:border-zinc-700 dark:bg-zinc-900
+                       dark:text-white"
+            >
+                <option value="001">001</option>
+                <option value="202">202</option>
+            </select>
+        </div>
+
+        <div>
+            <label
+                for="pdf-marca"
+                class="mb-2 block text-sm font-medium
+                       text-zinc-700 dark:text-zinc-200"
+            >
+                Marca
+            </label>
+
+            <input
+                id="pdf-marca"
+                type="text"
+                name="marca"
+                list="pdf-marcas"
+                required
+                maxlength="150"
+                placeholder="Ejemplo: NARVA"
+                class="w-full rounded-lg border border-zinc-300
+                       bg-white px-3 py-2 text-sm text-zinc-900
+                       dark:border-zinc-700 dark:bg-zinc-900
+                       dark:text-white"
+            >
+
+            <datalist id="pdf-marcas">
+                @foreach (
+                    $marcasPorSubcategoria
+                        ->flatten(1)
+                        ->pluck('marca_excel')
+                        ->unique()
+                        ->sort()
+                    as $marcaPdf
+                )
+                    <option value="{{ $marcaPdf }}"></option>
+                @endforeach
+            </datalist>
+
+            <p class="mt-1 text-xs text-zinc-500">
+                Seleccione una sugerencia o escriba el valor de marca_excel.
+            </p>
+        </div>
+
+        <button
+            type="submit"
+            class="rounded-lg bg-red-600 px-5 py-2.5
+                   text-sm font-medium text-white hover:bg-red-700"
+        >
+            Descargar PDF por marca
+        </button>
+    </form>
+</section>
+
 <div
     @if ($exportaciones->contains(
         fn ($fila) => in_array($fila->estado, ['pendiente', 'procesando'])
