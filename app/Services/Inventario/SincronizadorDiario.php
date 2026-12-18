@@ -30,7 +30,7 @@ use Throwable;
 class SincronizadorDiario
 {
    
-    public const ESCRIBIR_EN_MELI = false;
+    public const ESCRIBIR_EN_MELI = true;
 
    
     // Desactivado: por ahora solo se actualizan unidades en Mercado Libre.
